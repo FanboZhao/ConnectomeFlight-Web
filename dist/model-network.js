@@ -168,7 +168,7 @@ export class ModelNetwork {
     if (pending.has(chunk.start)) return pending.get(chunk.start);
     const layout=this.scene.networkLayout, signal=this.signal;
     const promise=(async()=>{
-      const image=await loadImage(`${chunk.url}?v=loading-20261118b`,signal);
+      const image=await loadImage(`${chunk.url}?v=${this.crazyflie?'cf-sensors-20261123':'loading-20261118b'}`,signal);
       const canvas=document.createElement('canvas');
       try {
         if (signal.aborted) throw signal.reason || new DOMException('回放已切换','AbortError');

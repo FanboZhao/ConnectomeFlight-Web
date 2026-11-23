@@ -71,7 +71,7 @@ jobs:
           geometries = {'d3':set(),'d4':set()}
           for case, count in [('success',273), ('collision',106), ('timeout',474)]:
               display = json.loads(pathlib.Path(f'dist/media/cf-{case}-display.json').read_text())
-              assert set(display) == {'format','fps','scene','outcome','goal','trees','columns','frames','sensorOffsets','actions','networkLayout'}
+              assert set(display) == {'format','fps','scene','outcome','goal','trees','columns','frames','sensorOffsets','actions','networkLayout','hexUV'}
               assert display['format'] == 'crazyflie-presentation-v1' and display['fps'] == 15
               assert display['outcome'] == case and len(display['frames']) == count
               assert all(len(row)==9 and all(isinstance(v,(int,float)) and round(v,3)==v for v in row) for row in display['frames'])
@@ -83,7 +83,9 @@ jobs:
               layout=display['networkLayout']
               assert layout['family']=='crazyflie' and layout['format']=='rendered-rgba-v1'
               assert [layer['width'] for layer in layout['layers']]==[144,144,64,64,2]
-              assert len(display['actions'])==count and display['sensorOffsets']=={'eyeSize':32}
+              assert len(display['actions'])==count and display['sensorOffsets']=={'eyeSize':32,'hexVisual':len(layout['nodes'])+len(layout['edges']),'hexActivity':len(layout['nodes'])+len(layout['edges'])+1442}
+              assert len(display['hexUV'])==721 and all(len(uv)==2 for uv in display['hexUV'])
+              assert layout['rowsPerFrame']*layout['imageWidth']>=display['sensorOffsets']['hexActivity']+11536
               assert all(len(node)==9 for node in layout['nodes'])
               assert all(len(edge)==2 and all(0<=i<len(layout['nodes']) for i in edge) for edge in layout['edges'])
               assert sum(c['frames'] for c in layout['appearanceChunks'])==count

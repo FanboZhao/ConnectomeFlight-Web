@@ -21,7 +21,7 @@ Everything is a frozen replay. The browser does not run the policy, call a serve
 
 ## Highlights
 
-- **Crazyflie navigation.** A third task alongside visual and visuo-olfactory navigation, with success, collision and timeout replays. Open `?task=CF&scene=1`. Recorded camera crops, trajectory, physical-unit commands and qualifying-stop time share the video timeline. The model panel reconstructs continuous frozen FlyVis + MLP activity from saved camera inputs and shows sampled real connections. Both cameras are rendered directly from the same MuJoCo state. Crops show the RGB-channel mean grayscale actually fed to FlyVis. Formal test results were 168/192 successes; the three illustrative replays do not re-estimate that rate.
+- **Crazyflie navigation.** A third task alongside visual and visuo-olfactory navigation, with success, collision and timeout replays. Open `?task=CF&scene=1`. Recorded camera crops, trajectory, physical-unit commands and qualifying-stop time share the video timeline. The model panel reconstructs continuous frozen FlyVis + MLP activity from saved camera inputs and shows sampled real connections. Both cameras are rendered directly from the same MuJoCo state. Crops show the RGB-channel mean grayscale actually fed to FlyVis, with 721-receptor BoxEye maps below and full T4a–T5d maps in the lower sensor panel. Formal test results were 168/192 successes; the three illustrative replays do not re-estimate that rate.
 
 - **Three tasks, three replays each.** Compare fly obstacle layouts and odor-source locations, or inspect Crazyflie success, collision and timeout cases.
 - **Synchronized views.** Follow camera, top-down camera, eyes, T4/T5 activity, odor field, trajectory and action readouts share one timeline.

@@ -190,6 +190,21 @@ def main():
                     assert all(actual[i]==actual[i+1]==actual[i+2] for i in range(0,len(actual),4))
                 assert page.locator('#network-load').is_hidden()
                 assert page.locator('#topdown-image').evaluate('(c)=>c.width===640 && c.height===400')
+            assert page.locator('.eye-card #hex-left').count()==1
+            assert page.locator('.t4-card [data-cell]').count()==8
+            # Verify the center hex against the same frame's quantized sensor pixel.
+            center=data['hexUV'].index([0,0])
+            for cell in range(8):
+                page.click(f'[data-cell="{cell}"]')
+                assert page.locator(f'[data-cell="{cell}"]').get_attribute('aria-pressed')=='true'
+                layout=data['networkLayout']; chunk=layout['appearanceChunks'][0]
+                colors=Image.open(ROOT/'dist'/chunk['url'][2:]).convert('RGBA')
+                for eye,name in enumerate(['t4-left','t4-right']):
+                    offset=data['sensorOffsets']['hexActivity']+(eye*8+cell)*721+center
+                    expected=colors.getpixel((offset%layout['imageWidth'],offset//layout['imageWidth']))[:3]
+                    actual=page.locator('#'+name).evaluate('(c)=>Array.from(c.getContext("2d").getImageData(Math.floor(c.width/2),Math.floor(c.height/2),1,1).data).slice(0,3)')
+                    assert tuple(actual)==expected, (case,cell,eye,actual,expected)
+            page.click('[data-cell="0"]')
             assert page.locator('.input-column .readout-card').first.locator('#cf-raw').count()==1
             page.click('#network-expand');assert page.locator('#network-dialog').evaluate('(d)=>d.open')
             page.click('#network-close')

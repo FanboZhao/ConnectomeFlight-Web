@@ -1,13 +1,13 @@
-import { ModelNetwork } from './model-network.js?v=cf-neural-20261123';
+import { ModelNetwork } from './model-network.js?v=cf-sensors-20261123';
 // Read-only presentation: video, recorded camera crops and rounded telemetry.
 const $ = id => document.getElementById(id);
 const video = $('replay-source');
 const cases = ['success', 'collision', 'timeout'];
 const titles = ['绕障停稳', '碰撞障碍', '接近但未停稳'];
-let scene, atlas, frame = 0, generation = 0, controller, active = 1;
+let scene, atlas, frame = 0, selectedCell = 0, generation = 0, controller, active = 1;
 const requestedScene = Number(new URLSearchParams(location.search).get('scene'));
 let selected = Number.isInteger(requestedScene) && requestedScene >= 1 && requestedScene <= 3 ? requestedScene : 1;
-const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = './crazyflie.css?v=cf-neural-20261123'; document.head.append(css);
+const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = './crazyflie.css?v=cf-sensors-20261123'; document.head.append(css);
 document.body.classList.add('crazyflie');
 document.querySelectorAll('[data-difficulty]').forEach(button => {
   const cf = button.dataset.difficulty === 'CF';
@@ -21,7 +21,10 @@ $('eyes-title').textContent = '灰度裁剪';
 document.querySelectorAll('.eye-pair figcaption').forEach((el,i)=>el.textContent=i?'右裁剪':'左裁剪');
 $('trajectory-view').textContent = '俯视 · X→ Y↑';
 document.querySelector('.hex-card').innerHTML = '<div class="card-head"><h2>原始相机</h2><span class="card-tag">64 × 48</span></div><canvas id="cf-raw" width="64" height="48" aria-label="记录时的真实相机输入"></canvas><p class="readout-caption">记录时的彩色相机画面</p>';
-document.querySelector('.t4-card').innerHTML = '<div class="card-head"><h2>停车判据</h2><span class="card-tag">连续 2 s</span></div><div class="cf-criteria"><p>距离 ≤ 0.25 m</p><p>速度 ≤ 0.08 m/s</p><p>朝向误差 ≤ 0.2 rad</p><p>高度误差 ≤ 0.12 m</p></div><strong id="cf-hold">0.00 / 2.00 s</strong><meter id="cf-hold-meter" min="0" max="2" value="0" aria-label="连续合格停车时间"></meter>';
+document.querySelector('.eye-card').classList.add('cf-sensor-stack');
+document.querySelector('.eye-card').insertAdjacentHTML('beforeend', '<div class="cf-hex-heading"><h3>六边形采样</h3><span>721 / 裁剪</span></div><div class="hex-pair cf-hex-pair"><figure><canvas id="hex-left" aria-label="左裁剪经 FlyVis BoxEye 六边形采样"></canvas><figcaption>左裁剪</figcaption></figure><figure><canvas id="hex-right" aria-label="右裁剪经 FlyVis BoxEye 六边形采样"></canvas><figcaption>右裁剪</figcaption></figure></div><div class="scale-line"><span>0</span><i class="visual-scale"></i><span>≥0.7</span></div>');
+// The original T4/T5 card and its eight cell-type controls match the fly tasks.
+document.querySelectorAll('.t4-card figcaption').forEach((el,i)=>el.firstChild.textContent=i?'右裁剪 ':'左裁剪 ');
 document.querySelectorAll('.camera-card .badge')[0].textContent = '外部镜头 · MuJoCo';
 document.querySelectorAll('.camera-card .badge')[1].textContent = '固定俯视 · MuJoCo 环境相机';
 $('camera-image').setAttribute('aria-label', 'Crazyflie 外部飞行画面');
@@ -66,6 +69,30 @@ function input(id, dx, width, height) {
   const canvas = $(id); canvas.width = width; canvas.height = height;
   canvas.getContext('2d').drawImage(atlas, (frame % 8) * 128 + dx, Math.floor(frame / 8) * 48, width, height, 0, 0, width, height);
 }
+const hexPaths=new WeakMap();
+function drawHex(canvas,kind,eye) {
+  const width=canvas.clientWidth,height=canvas.clientHeight;
+  if(width<1||height<1||!scene)return;
+  const dpr=Math.min(devicePixelRatio||1,2);
+  if(canvas.width!==Math.round(width*dpr)||canvas.height!==Math.round(height*dpr)){canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);}
+  const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);
+  let cached=hexPaths.get(canvas);
+  if(!cached||cached.width!==width||cached.height!==height||cached.uv!==scene.hexUV){
+    const unit=Math.min((width-9)/28.8,(height-9)/32.5),radius=unit/Math.sqrt(3)*.97;
+    const paths=scene.hexUV.map(([u,v])=>{const x=width/2+v*Math.sqrt(3)/2*unit,y=height/2+(u+v/2)*unit,path=new Path2D();for(let p=0;p<6;p++){const angle=p*Math.PI/3,px=x+Math.cos(angle)*radius,py=y+Math.sin(angle)*radius;if(p===0)path.moveTo(px,py);else path.lineTo(px,py);}path.closePath();return path;});
+    cached={width,height,uv:scene.hexUV,paths};hexPaths.set(canvas,cached);
+  }
+  ctx.fillStyle='#0d1820';ctx.fillRect(0,0,width,height);
+  for(let i=0;i<scene.hexUV.length;i++){
+    const index=kind==='visual'?scene.sensorOffsets.hexVisual+eye*721+i:scene.sensorOffsets.hexActivity+(eye*8+selectedCell)*721+i;
+    ctx.fillStyle=network.colorAt(index);ctx.fill(cached.paths[i]);
+  }
+}
+document.querySelectorAll('[data-cell]').forEach(button=>{
+  button.onclick=()=>{selectedCell=Number(button.dataset.cell);document.querySelectorAll('[data-cell]').forEach(el=>{const active=Number(el.dataset.cell)===selectedCell;el.classList.toggle('selected',active);el.setAttribute('aria-pressed',String(active));});render();};
+  button.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?7:(Number(button.dataset.cell)+(event.key==='ArrowRight'?1:7))%8;const target=document.querySelector(`[data-cell="${next}"]`);target.focus();target.click();});
+});
+new ResizeObserver(()=>{if(scene)render();}).observe(document.querySelector('.input-column'));
 function drawMap() {
   const canvas = $('trajectory'), ctx = canvas.getContext('2d'); canvas.width = 300; canvas.height = 260;
   const xy = (x,y) => [18+x/6*264, 232-y/4*204];
@@ -93,7 +120,7 @@ function render(mediaTime = video.currentTime) {
   $('distance').textContent = `${scene.distances[frame].toFixed(2)} m`;
   $('camera-position').textContent = `高度 ${row[3].toFixed(2)} m`;
   $('sim-time').textContent = $('topdown-time').textContent = `T + ${row[0].toFixed(3)} S`;
-  $('cf-hold').textContent = `${row[8].toFixed(2)} / 2.00 s`; $('cf-hold-meter').value = row[8];
+  for(let eye=0;eye<2;eye++){drawHex($(eye?'hex-right':'hex-left'),'visual',eye);drawHex($(eye?'t4-right':'t4-left'),'activity',eye);}
   $('network-action-0').textContent = row[5].toFixed(3);$('network-action-1').textContent = row[4].toFixed(3);
   for(const [i,value,limit] of [[0,row[5],.6],[1,row[4],.8]]) {
     const bar=$(`network-action-bar-${i}`);
@@ -119,13 +146,13 @@ async function load(index, target=0) {
   const stem=`./media/cf-${cases[index-1]}`;
   let timer=setTimeout(()=>loadController.abort(new Error('加载超时，请重试')),30000);
   try {
-    const data=await fetch(`${stem}-display.json?v=cf-neural-20261123`,{signal}).then(r=>{if(!r.ok)throw new Error('回放数据载入失败');return r.json();});
+    const data=await fetch(`${stem}-display.json?v=cf-sensors-20261123`,{signal}).then(r=>{if(!r.ok)throw new Error('回放数据载入失败');return r.json();});
     if(data.format!=='crazyflie-presentation-v1'||!data.frames.length)throw new Error('回放数据格式不匹配');
     if(token!==generation)return;
     const networkReady=network.loadScene({...data,frames:data.frames.length},`Crazyflie · ${titles[index-1]}`,signal);
-    const image=new Image();image.src=`${stem}-inputs.png?v=cf-neural-20261123`;
+    const image=new Image();image.src=`${stem}-inputs.png?v=cf-sensors-20261123`;
     const ready=new Promise((resolve,reject)=>{video.onloadeddata=resolve;video.onerror=()=>reject(new Error('视频载入失败'));});
-    video.src=`${stem}.mp4?v=cf-neural-20261123`;video.load();
+    video.src=`${stem}.mp4?v=cf-sensors-20261123`;video.load();
     await Promise.race([Promise.all([image.decode(),ready,networkReady]),new Promise((_,reject)=>{if(signal.aborted)reject(new Error('加载已取消或超时'));else signal.addEventListener('abort',()=>reject(new Error('加载已取消或超时')),{once:true});})]);
     if(token!==generation)return;
     if(Math.abs(video.duration-data.frames.length/15)>.11)throw new Error('视频帧数不匹配');
