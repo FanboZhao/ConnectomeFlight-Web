@@ -302,7 +302,7 @@ byId('step-forward').addEventListener('click',()=>seek((state.pendingFrame ?? st
 document.querySelectorAll('#timeline, [data-playback-timeline]').forEach(el=>el.addEventListener('input',()=>seek(Number(el.value))));
 document.querySelectorAll('[data-playback-toggle]').forEach(el=>el.addEventListener('click',togglePlay));
 byId('speed').addEventListener('change',event=>{video.playbackRate=Number(event.target.value);});
-document.querySelectorAll('[data-difficulty]').forEach(el=>el.addEventListener('click',()=>{if(state.task!==el.dataset.difficulty||!state.ready)loadScene(el.dataset.difficulty);}));
+document.querySelectorAll('[data-difficulty]').forEach(el=>el.addEventListener('click',()=>{if(el.dataset.difficulty==='CF'){location.href='./?task=CF';return;}if(state.task!==el.dataset.difficulty||!state.ready)loadScene(el.dataset.difficulty);}));
 document.querySelectorAll('[data-scene]').forEach(el=>el.addEventListener('click',()=>{if(state.variant!==Number(el.dataset.scene)||!state.ready)loadScene(state.task,el.dataset.scene);}));
 byId('scene-choices').addEventListener('keydown',event=>{
   if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;

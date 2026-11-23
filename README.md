@@ -21,6 +21,8 @@ Everything is a frozen replay. The browser does not run the policy, call a serve
 
 ## Highlights
 
+- **Crazyflie navigation.** A third task alongside visual and visuo-olfactory navigation, with success, collision and timeout replays. Open `?task=CF&scene=1`. Recorded camera crops, trajectory, physical-unit commands and qualifying-stop time share the video timeline. The model panel shows the actual FlyVis + MLP architecture; these recordings contain no per-frame neural activity. Formal test results were 168/192 successes; the three illustrative replays do not re-estimate that rate.
+
 - **Two tasks, three scenes each.** Compare different obstacle layouts, goal positions and flight routes under the same model.
 - **Synchronized views.** Follow camera, top-down camera, eyes, T4/T5 activity, odor field, trajectory and action readouts share one timeline.
 - **Real model activity.** Frozen FlyVis networks and policy units are sampled on their true hexagonal coordinates; hover for values and drag to rotate.

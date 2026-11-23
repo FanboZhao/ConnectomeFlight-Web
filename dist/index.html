@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0a1118">
-  <meta name="description" content="ConnectomeFlight 视觉与嗅觉飞行观测台：双眼输入、高清飞行画面、轨迹与真实模型活动同屏同步显示。">
+  <meta name="description" content="ConnectomeFlight 视觉、视嗅与 Crazyflie 飞行观测台：双眼输入、高清飞行画面、轨迹与真实模型活动同屏同步显示。">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta property="og:type" content="website">
@@ -38,6 +38,7 @@
     <div class="difficulty-list task-switcher" role="group" aria-label="选择实验任务">
           <button class="difficulty active" type="button" data-difficulty="D3" aria-pressed="true" title="视觉导航：可见球形目标随机树林；T4/T5 读出，115 参数"><strong>视觉导航</strong></button>
           <button class="difficulty" type="button" data-difficulty="D4" aria-pressed="false" title="视嗅导航：视觉与嗅觉，四目标气味源导航"><strong>视嗅导航</strong></button>
+          <button class="difficulty" type="button" data-difficulty="CF" aria-pressed="false" title="Crazyflie：纯视觉 FlyVis + MLP，官方 PID"><strong>Crazyflie</strong></button>
         </div>
     <div class="top-status" data-state="loading"><span class="live-dot" aria-hidden="true"></span><span id="playback-status">加载中</span><span class="model-tag">ConnectomeFlight-V · T4/T5 · 115 参数</span></div>
     <button id="share-open" aria-label="分享当前场景" title="分享当前场景" class="quiet-button" type="button" aria-haspopup="dialog" disabled><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10V1m-3 3 3-3 3 3M3 7H2v7h12V7h-1"></path></svg><span>分享场景</span></button>

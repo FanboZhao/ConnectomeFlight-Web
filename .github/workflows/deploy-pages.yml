@@ -33,6 +33,9 @@ jobs:
               'dist/media/d3-display.json', 'dist/media/d4-display.json',
               'dist/media/d3-appearance.png', 'dist/media/d4-appearance.png',
           }
+          expected.update({'dist/crazyflie.js', 'dist/crazyflie.css'})
+          for case in ('success', 'collision', 'timeout'):
+              expected.update(f'dist/media/cf-{case}{suffix}' for suffix in ('.mp4', '-inputs.png', '-display.json'))
           for task in ('d3','d4'):
               for index in (2,3):
                   expected.update(f'dist/media/{task}-{index}{suffix}' for suffix in ('.mp4','-display.json','-appearance.png'))
@@ -64,6 +67,17 @@ jobs:
           optional = {'goalPositionsXYCm','activeGoal','odorConcentrations','odorFeatures'}
           scene_frames = {'d3':197,'d3-2':194,'d3-3':213,'d4':417,'d4-2':420,'d4-3':399}
           geometries = {'d3':set(),'d4':set()}
+          for case, count in [('success',273), ('collision',106), ('timeout',474)]:
+              display = json.loads(pathlib.Path(f'dist/media/cf-{case}-display.json').read_text())
+              assert set(display) == {'format','fps','scene','outcome','goal','trees','columns','frames'}
+              assert display['format'] == 'crazyflie-presentation-v1' and display['fps'] == 15
+              assert display['outcome'] == case and len(display['frames']) == count
+              assert all(len(row)==9 and all(isinstance(v,(int,float)) and round(v,3)==v for v in row) for row in display['frames'])
+              assert all(a[0] <= b[0] for a,b in zip(display['frames'],display['frames'][1:]))
+              assert all(row == display['frames'][-1] for row in display['frames'][-24:])
+              assert len(display['goal']) == 2 and all(set(t)=={'x','y','r'} for t in display['trees'])
+              png = pathlib.Path(f'dist/media/cf-{case}-inputs.png').read_bytes()
+              assert struct.unpack('>II',png[16:24]) == (1024, ((count+7)//8)*48)
           layouts = {}
           for name, frames in scene_frames.items():
               task = name.split('-')[0]
