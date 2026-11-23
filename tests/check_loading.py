@@ -172,6 +172,30 @@ def main():
         assert page.locator('#playback-status').inner_text() in ['就绪','已暂停']
         assert not errors
         context.close();checks.append('pause remains effective during video buffering')
+        for variant, case in enumerate(['success','collision','timeout'], 1):
+            context = browser.new_context(viewport={'width':1600,'height':1000})
+            page = context.new_page(); cf_errors=[]
+            page.on('pageerror', lambda error: cf_errors.append(str(error)))
+            image=Image.open(ROOT/f'dist/media/cf-{case}-inputs.png').convert('RGBA')
+            data=json.loads((ROOT/f'dist/media/cf-{case}-display.json').read_text())
+            page.goto(f'{base}?task=CF&scene={variant}')
+            wait_ready(page)
+            for frame in [0,7,8,15,16,64,len(data['frames'])-1,0]:
+                seek(page,frame)
+                for eye, name in enumerate(['eye-left','eye-right']):
+                    x=(frame%8)*128+64+eye*32; y=(frame//8)*48
+                    expected=image.crop((x,y,x+32,y+32)).tobytes()
+                    actual=bytes(page.locator('#'+name).evaluate('(c)=>Array.from(c.getContext("2d").getImageData(0,0,32,32).data)'))
+                    assert actual==expected, f'CF gray crop mismatch: {case} {frame} {eye}'
+                    assert all(actual[i]==actual[i+1]==actual[i+2] for i in range(0,len(actual),4))
+                assert page.locator('#network-load').is_hidden()
+                assert page.locator('#topdown-image').evaluate('(c)=>c.width===640 && c.height===400')
+            assert page.locator('.input-column .readout-card').first.locator('#cf-raw').count()==1
+            page.click('#network-expand');assert page.locator('#network-dialog').evaluate('(d)=>d.open')
+            page.click('#network-close')
+            assert not page.evaluate('document.documentElement.scrollWidth>innerWidth')
+            assert not cf_errors,cf_errors
+            context.close();checks.append(f'CF {case}: gray input / chunk seeks / real topdown / model dialog')
         browser.close()
     server.shutdown()
     print(json.dumps({'status':'PASS','checks':checks},ensure_ascii=False,indent=2))

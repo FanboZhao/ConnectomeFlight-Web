@@ -97,6 +97,7 @@ export class ModelNetwork {
     if (topology.format !== 'rendered-rgba-v1') throw new Error('模型活动版本不匹配');
     this.topology = topology;
     this.layerById = new Map(topology.layers.map(layer => [layer.id, layer]));
+    this.crazyflie = topology.family === 'crazyflie';
     this.multimodal = topology.layers.some(l => l.id === 'odorMemory');
     this.residualPolicy = topology.layers.some(l => l.id === 'baseLogits');
     const stages = (this.residualPolicy ? RESIDUAL_STAGES : topology.layers.some(l => l.id === 'memory') ? VIS115_STAGES : STAGES).map(stage => {
@@ -105,6 +106,15 @@ export class ModelNetwork {
     });
     this.stages = this.multimodal && !this.residualPolicy ? [...stages,
       { id:'odorInput', x:.625 }, { id:'odorMemory', x:.735 }] : stages;
+    if(this.crazyflie) this.stages = [
+      {id:'eyes',x:.06,name:'灰度裁剪',detail:'32 × 32 / 裁剪'},
+      {id:'vision',x:.265,name:'FlyVis 视觉网络',detail:'连续模型活动'},
+      {id:'pooled',x:.46,name:'T4/T5 特征',detail:'144 · 标准化'},
+      {id:'compressed',x:.585,name:'和差变换',detail:'144 · 固定'},
+      {id:'readout',x:.71,name:'隐藏层 1',detail:'64 · SiLU'},
+      {id:'latent',x:.83,name:'隐藏层 2',detail:'64 · SiLU'},
+      {id:'actions',x:.955,name:'动作输出',detail:'前进 / 偏航'},
+    ];
     // Unknown display layers still get a finite position and inspectable label.
     const remaining = topology.layers.filter(l => !this.stages.some(s => s.id === l.id) && l.id !== 'logits');
     remaining.forEach((layer, index) => this.stages.push({id:layer.id, x:.5 + .4 * (index + 1)/(remaining.length + 1),
@@ -257,7 +267,7 @@ export class ModelNetwork {
   updateReadouts() {
     const status = !this.data ? '等待展示数据' : `${this.taskName} · ${this.playing ? '同步播放' : this.frame===0?'就绪':'已暂停'} · ${this.frame+1} / ${this.scene.frames} 帧`;
     byId('network-sync').textContent = status; byId('network-dialog-status').textContent = status;
-    for(let a=0;a<3;a++) {
+    for(let a=0;a<(this.crazyflie?2:3);a++) {
       const v = this.data && this.hasActivity ? this.scene.actions[this.frame][a] : 0;
       byId(`network-action-${a}`).textContent = this.hasActivity ? v.toFixed(3) : '—';
       byId(`network-action-bar-${a}`).style.setProperty('--value', `${Math.abs(v)*50}%`);
@@ -482,7 +492,7 @@ export class ModelNetwork {
     else {
     for (const stage of this.stages.filter(stage => stage.name)) {
       const layer = this.topology.layers.find(item => item.id === stage.id);
-      const compactLabels = [layer?.title || COMPACT_LABELS[stage.id]?.[0] || stage.name, stage.id === 'memory' ? 'EMA 50 ms' : layer ? `${layer.width}${stage.id === 'actions' ? '项' : '维'}` : COMPACT_LABELS[stage.id]?.[1] || stage.detail];
+      const compactLabels = this.crazyflie ? [stage.name,stage.detail] : [layer?.title || COMPACT_LABELS[stage.id]?.[0] || stage.name, stage.id === 'memory' ? 'EMA 50 ms' : layer ? `${layer.width}${stage.id === 'actions' ? '项' : '维'}` : COMPACT_LABELS[stage.id]?.[1] || stage.detail];
       const x = stage.x * width, labels = [compact || width < 1100 ? compactLabels[0] : stage.name, compactLabels[1]];
       ctx.textAlign = 'center'; ctx.fillStyle = '#dceae7'; ctx.font = `600 ${width < 640 ? 11 : 12}px -apple-system, sans-serif`;
       // Keep semantic names readable when several stages share a narrow panel.
@@ -525,7 +535,7 @@ export class ModelNetwork {
       const focused = (this.focus === 'all' || this.focus === node.stage) && (this.cellType < 0 || node.stage !== 'vision' || node.type === this.cellType);
       ctx.globalAlpha = focused ? (this.hasActivity ? this.data.pixels[this.pixelOffset(i)+3]/255 : node.stage === 'vision' ? .30 : .6) : .13;
       ctx.fillStyle = this.hasActivity ? this.colorAt(i) : COLORS[128];
-      const size = node.stage === 'actions' ? (compact ? 7 : 10) : node.stage === 'vision' ? Math.max(overview ? .9 : 0, (1 + Math.abs(norm) * .8) * s) : Math.max(['readout','latent','memory','control'].includes(node.stage)?4.5:overview?1.5:0,(3.3+Math.abs(norm)*1.5)*s);
+      const size = node.stage === 'actions' ? (compact ? 7 : 10) : node.stage === 'vision' ? Math.max(overview ? .9 : 0, (1 + Math.abs(norm) * .8) * s) : Math.max(this.crazyflie?1.5:['readout','latent','memory','control'].includes(node.stage)?4.5:overview?1.5:0,(this.crazyflie?1.8+Math.abs(norm):3.3+Math.abs(norm)*1.5)*s);
       if (node.stage !== 'vision') {
         ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI * 2); ctx.fill();
         if (node.stage !== 'actions') { ctx.strokeStyle = '#9bbfb43d'; ctx.lineWidth = .55; ctx.stroke(); }
@@ -533,7 +543,7 @@ export class ModelNetwork {
       else ctx.fillRect(x - size / 2, y - size / 2, size, size);
       if (node.stage === 'actions') {
         ctx.globalAlpha = 1; ctx.textAlign = 'center'; ctx.fillStyle = '#e7edda'; ctx.font = `600 ${compact ? 10 : 12}px -apple-system, sans-serif`;
-        ctx.fillText(['前进', '转向', '升降'][node.unit], x, y + (compact || this.residualPolicy ? 16 : 25));
+        ctx.fillText((this.crazyflie ? ['前进','偏航'] : ['前进', '转向', '升降'])[node.unit], x, y + (compact || this.residualPolicy ? 16 : 25));
         if (!compact && !this.residualPolicy) {
           ctx.fillStyle = '#e9d395'; ctx.font = '700 12px ui-monospace,monospace'; ctx.fillText(this.hasActivity ? this.value(node).toFixed(3) : '—', x, y + 43);
         }

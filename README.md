@@ -15,15 +15,15 @@
 
 <p align="center"><a href="https://zhaofanbo.com/ConnectomeFlight-Web/"><strong>Open the live observatory →</strong></a></p>
 
-ConnectomeFlight is a browser-based observatory for two embodied navigation policies: a **pure visual** fly and a **visuo-olfactory** fly. Each task offers three selectable flight replays. The page keeps both cameras, the raw eye and antennal inputs, the trajectory, the model's internal activity and its actions on the same frame.
+ConnectomeFlight is a browser-based observatory for **pure visual** fly navigation, **visuo-olfactory** fly navigation and **pure visual Crazyflie** navigation. Each task offers three selectable replays. The page keeps both cameras, the raw eye and antennal inputs, the trajectory, the model's internal activity and its actions on the same frame.
 
 Everything is a frozen replay. The browser does not run the policy, call a server, or train anything.
 
 ## Highlights
 
-- **Crazyflie navigation.** A third task alongside visual and visuo-olfactory navigation, with success, collision and timeout replays. Open `?task=CF&scene=1`. Recorded camera crops, trajectory, physical-unit commands and qualifying-stop time share the video timeline. The model panel shows the actual FlyVis + MLP architecture; these recordings contain no per-frame neural activity. Formal test results were 168/192 successes; the three illustrative replays do not re-estimate that rate.
+- **Crazyflie navigation.** A third task alongside visual and visuo-olfactory navigation, with success, collision and timeout replays. Open `?task=CF&scene=1`. Recorded camera crops, trajectory, physical-unit commands and qualifying-stop time share the video timeline. The model panel reconstructs continuous frozen FlyVis + MLP activity from saved camera inputs and shows sampled real connections. Both cameras are rendered directly from the same MuJoCo state. Crops show the RGB-channel mean grayscale actually fed to FlyVis. Formal test results were 168/192 successes; the three illustrative replays do not re-estimate that rate.
 
-- **Two tasks, three scenes each.** Compare different obstacle layouts, goal positions and flight routes under the same model.
+- **Three tasks, three replays each.** Compare fly obstacle layouts and odor-source locations, or inspect Crazyflie success, collision and timeout cases.
 - **Synchronized views.** Follow camera, top-down camera, eyes, T4/T5 activity, odor field, trajectory and action readouts share one timeline.
 - **Real model activity.** Frozen FlyVis networks and policy units are sampled on their true hexagonal coordinates; hover for values and drag to rotate.
 - **Built for inspection.** Frame stepping, speed control, looping, deep links to a scene and frame, model-graph zoom, and keyboard navigation.
@@ -39,6 +39,9 @@ Everything is a frozen replay. The browser does not run the policy, call a serve
 | D4 · visuo-olfactory | 01 | Lower odor source | 417 |
 | D4 · visuo-olfactory | 02 | Upper odor source, mirrored tree layout | 420 |
 | D4 · visuo-olfactory | 03 | Central odor source, different tree layout | 399 |
+| Crazyflie · visual | 01 | Successful stop at QR target | 273 |
+| Crazyflie · visual | 02 | Obstacle collision | 106 |
+| Crazyflie · visual | 03 | Timeout before sustained stop | 474 |
 
 Use `?task=D4&scene=2` to open a scene directly, and `&frame=220` to start at a frame.
 
@@ -65,7 +68,7 @@ The server supports HTTP range requests so the MP4s seek correctly.
 ## Repository layout
 
 ```text
-dist/                 the site: HTML, CSS, JS, six replays and display JSON
+dist/                 the site: HTML, CSS, JS, nine replays and display JSON
 assets/preview.jpg    repository preview image
 LICENSES/             retained third-party notices
 serve.py              local preview server
