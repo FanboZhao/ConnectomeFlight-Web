@@ -1,4 +1,4 @@
-import { ModelNetwork } from './model-network.js?v=cf-sensors-20261123';
+import { ModelNetwork } from './model-network.js?v=cf-random5-20261130';
 // Read-only presentation: video, recorded camera crops and rounded telemetry.
 const $ = id => document.getElementById(id);
 const video = $('replay-source');
@@ -7,20 +7,20 @@ const titles = ['绕障停稳', '碰撞障碍', '接近但未停稳'];
 let scene, atlas, frame = 0, selectedCell = 0, generation = 0, controller, active = 1;
 const requestedScene = Number(new URLSearchParams(location.search).get('scene'));
 let selected = Number.isInteger(requestedScene) && requestedScene >= 1 && requestedScene <= 3 ? requestedScene : 1;
-const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = './crazyflie.css?v=cf-sensors-20261123'; document.head.append(css);
+const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = './crazyflie.css?v=cf-random5-20261130'; document.head.append(css);
 document.body.classList.add('crazyflie');
 document.querySelectorAll('[data-difficulty]').forEach(button => {
   const cf = button.dataset.difficulty === 'CF';
   button.classList.toggle('active', cf); button.setAttribute('aria-pressed', String(cf));
   button.onclick = () => { if (!cf) location.href = `./?task=${button.dataset.difficulty}`; };
 });
-document.querySelector('.model-tag').textContent = 'Crazyflie · FlyVis + MLP · 13,570 参数';
+document.querySelector('.model-tag').textContent = 'Crazyflie · FlyVis + Tiny BIO · 113 参数';
 document.querySelector('.column-heading').innerHTML = '<h2>视觉输入</h2><span>单相机 / 双裁剪</span>';
 document.querySelector('.eye-card .readout-caption').textContent = 'BOX 缩放 → RGB 均值 / 255 → FlyVis';
 $('eyes-title').textContent = '灰度裁剪';
 document.querySelectorAll('.eye-pair figcaption').forEach((el,i)=>el.textContent=i?'右裁剪':'左裁剪');
 $('trajectory-view').textContent = '俯视 · X→ Y↑';
-document.querySelector('.hex-card').innerHTML = '<div class="card-head"><h2>原始相机</h2><span class="card-tag">64 × 48</span></div><canvas id="cf-raw" width="64" height="48" aria-label="记录时的真实相机输入"></canvas><p class="readout-caption">记录时的彩色相机画面</p>';
+document.querySelector('.hex-card').innerHTML = '<div class="card-head"><h2>原始相机</h2><span class="card-tag">64 × 48</span></div><canvas id="cf-raw" width="64" height="48" aria-label="记录时的真实相机输入"></canvas><p class="readout-caption">记录时的RAW8 对齐灰度画面</p>';
 document.querySelector('.eye-card').classList.add('cf-sensor-stack');
 document.querySelector('.eye-card').insertAdjacentHTML('beforeend', '<div class="cf-hex-heading"><h3>六边形采样</h3><span>721 / 裁剪</span></div><div class="hex-pair cf-hex-pair"><figure><canvas id="hex-left" aria-label="左裁剪经 FlyVis BoxEye 六边形采样"></canvas><figcaption>左裁剪</figcaption></figure><figure><canvas id="hex-right" aria-label="右裁剪经 FlyVis BoxEye 六边形采样"></canvas><figcaption>右裁剪</figcaption></figure></div><div class="scale-line"><span>0</span><i class="visual-scale"></i><span>≥0.7</span></div>');
 // The original T4/T5 card and its eight cell-type controls match the fly tasks.
@@ -35,16 +35,16 @@ document.querySelector('.position-readout small').textContent = '位置 · m';
 document.querySelector('.output-card').setAttribute('aria-label', '当前帧物理单位动作输出');
 document.querySelector('.output-card .right-head > span').textContent = '物理单位';
 document.querySelector('.network-action-summary').innerHTML = '<div><span>前进 · m/s</span><strong id="network-action-0">—</strong><i id="network-action-bar-0"><b></b></i></div><div><span>偏航 · rad/s</span><strong id="network-action-1">—</strong><i id="network-action-bar-1"><b></b></i></div>';
-document.querySelector('.output-caption').textContent = '30 Hz 策略指令 → 官方 PID';
+document.querySelector('.output-caption').textContent = '8.6 Hz 策略指令 → 官方 PID';
 document.querySelector('.quality-control').hidden = true;
 $('panel-divider').hidden = true;
 // Keep the same interactive model canvas and dialogs as the other tasks.
-$('network-dialog-title').textContent='Crazyflie · 冻结 FlyVis + MLP · 13,570 参数';
-document.querySelector('.network-flow-note').textContent = '灰度视觉 → FlyVis → MLP → 动作';
+$('network-dialog-title').textContent='Crazyflie · 冻结 FlyVis + Tiny BIO · 113 参数';
+document.querySelector('.network-flow-note').textContent = 'FlyVis → 固定104 → tanh → EMA 400 ms → 动作';
 const inputs=document.querySelector('.input-column');
 inputs.insertBefore(document.querySelector('.hex-card'),document.querySelector('.eye-card'));
 document.querySelector('.footer').innerHTML = '<span>ConnectomeFlight · FlyVis × Crazyflie</span><span>成功 / 碰撞 / 超时 · 冻结回放</span>';
-document.querySelector('#info-dialog .info-content').innerHTML = `<p>Crazyflie 纯视觉策略：64 × 48 彩色相机经两个重叠裁剪、BOX 缩放及 RGB 均值归一化后，以灰度输入冻结 FlyVis，以固定 eye_sumdiff 变换接入 144→64→64→2 SiLU MLP。策略不读取 IMU、位姿、速度、距离、时钟或上一动作。轨迹与遥测仅用于显示。</p><p>训练方式为 BC + DAgger。2026-11-20 原始封存测试：64 场景 × 3 起点，168/192 成功（87.5%）、18 次碰撞、6 次超时；镜像和重复起点存在相关性。三段视频来自同一最终模型在 2026-11-23 记录的代表回放，不用于重新计算成功率。</p><p>策略频率 30 Hz，视频 15 fps，以正常速度回放；视频末尾约 1.5 s 为终帧停留。相机输入、轨迹、动作和停车时间按同一记录帧同步。模型区域由同一相机记录在冻结 FlyVis 与原 MLP 中离线重建，节点亮度表示连续模型活动，不是生物脉冲。连接抽样自真实视觉连接与 MLP 权重；精确活动和权重不公开。终止帧与末尾停留保持最后一次执行动作的模型状态。</p><p>底层调用官方 Crazyflie 固件 2025.12.1 PID 与 mixer。物理 1500 Hz、姿态环 500 Hz、位置/速度环 100 Hz。仿真使用真值状态和理想化电机，结果尚未经实机验证。</p>`;
+document.querySelector('#info-dialog .info-content').innerHTML = `<p>当前展示随机5柱选定模型：冻结 FlyVis → 144维 T4/T5 特征 → 固定嵌套池化104维 → 1 → 1 → EMA（0.4秒）→ 1 → 2；可训练参数113个，视觉和控制激活均为 tanh。策略仅使用视觉，位置、速度和地图仅供显示。</p><p>2026-11-30 完成的训练方法批次在验证集选定该权重；随机5柱正式测试为64布局×3初始条件，138/192成功（71.88%），52次碰撞、2次超时。该批次未改善随机5柱的既有权重。页面展示同一检查点重新记录的三个代表案例，不以观看测试案例重新选模，也不据此重算成功率。</p><p>控制8.6 Hz；FlyVis按24/25个子步交替，精确保持210 Hz神经时钟。保留RAW8灰度预处理及估计171 ms动作延迟。画面中的64×48图是保存的预处理相机输入，裁剪为32×32后经BoxEye采样。模型活动、T4/T5与感官图由保存输入和冻结模型离线重建；亮度表示连续活动，不是生物脉冲。EMA跨时间连接省略；末帧保持最后执行动作的网络状态。</p><p>两镜头从同一 MuJoCo 状态渲染，网页不运行策略推理。官方PID仿真仍使用真值状态，电机、延迟和相机近似尚不等同实机验证。</p>`;
 const details=document.createElement('details');details.innerHTML='<summary>视觉细胞与显示说明</summary><p id="network-population"></p><p id="network-sampling"></p><p id="network-validation"></p><div id="network-cell-types" class="network-cell-types"></div>';
 document.querySelector('#info-dialog .info-content').append(details);
 const network=new ModelNetwork();network.crazyflie=true;
@@ -53,7 +53,7 @@ async function ensureNetwork(target) {
   if(!scene || network.hasFrame(target))return;
   const token=generation;requestedFrame=target;resumeAfterBuffer=!video.paused || resumeAfterBuffer;video.pause();
   $('playback-status').textContent='缓冲中';
-  try {await network.ensureFrame(target);if(token!==generation || requestedFrame!==target)return;requestedFrame=null;render(target/15);if(resumeAfterBuffer){resumeAfterBuffer=false;await video.play();}}
+  try {await network.ensureFrame(target);if(token!==generation || requestedFrame!==target)return;requestedFrame=null;render(target/scene.fps);if(resumeAfterBuffer){resumeAfterBuffer=false;await video.play();}}
   catch(error){if(token===generation && !controller.signal.aborted){resumeAfterBuffer=false;$('playback-status').textContent='加载失败';$('loading-message').textContent=error.message;$('retry-load').hidden=false;$('loading').classList.remove('hidden');}}
 }
 $('cell-types-open').onclick=()=>$('info-dialog').showModal();
@@ -109,7 +109,7 @@ function drawMap() {
 }
 function render(mediaTime = video.currentTime) {
   if(!scene || !atlas || video.readyState<2 || video.seeking) return;
-  const nextFrame=Math.min(scene.frames.length-1, Math.max(0, Math.round(mediaTime*15)));
+  const nextFrame=Math.min(scene.frames.length-1, Math.max(0, Math.round(mediaTime*scene.fps)));
   if(!network.hasFrame(nextFrame)){ensureNetwork(nextFrame);return;}
   frame=nextFrame;network.setFrame(frame);network.setPlaybackActive(!video.paused);
   const row = scene.frames[frame];
@@ -146,18 +146,18 @@ async function load(index, target=0) {
   const stem=`./media/cf-${cases[index-1]}`;
   let timer=setTimeout(()=>loadController.abort(new Error('加载超时，请重试')),30000);
   try {
-    const data=await fetch(`${stem}-display.json?v=cf-sensors-20261123`,{signal}).then(r=>{if(!r.ok)throw new Error('回放数据载入失败');return r.json();});
+    const data=await fetch(`${stem}-display.json?v=cf-random5-20261130`,{signal}).then(r=>{if(!r.ok)throw new Error('回放数据载入失败');return r.json();});
     if(data.format!=='crazyflie-presentation-v1'||!data.frames.length)throw new Error('回放数据格式不匹配');
     if(token!==generation)return;
     const networkReady=network.loadScene({...data,frames:data.frames.length},`Crazyflie · ${titles[index-1]}`,signal);
-    const image=new Image();image.src=`${stem}-inputs.png?v=cf-sensors-20261123`;
+    const image=new Image();image.src=`${stem}-inputs.png?v=cf-random5-20261130`;
     const ready=new Promise((resolve,reject)=>{video.onloadeddata=resolve;video.onerror=()=>reject(new Error('视频载入失败'));});
-    video.src=`${stem}.mp4?v=cf-sensors-20261123`;video.load();
+    video.src=`${stem}.mp4?v=cf-random5-20261130`;video.load();
     await Promise.race([Promise.all([image.decode(),ready,networkReady]),new Promise((_,reject)=>{if(signal.aborted)reject(new Error('加载已取消或超时'));else signal.addEventListener('abort',()=>reject(new Error('加载已取消或超时')),{once:true});})]);
     if(token!==generation)return;
-    if(Math.abs(video.duration-data.frames.length/15)>.11)throw new Error('视频帧数不匹配');
+    if(Math.abs(video.duration-data.frames.length/data.fps)>.11)throw new Error('视频帧数不匹配');
     scene=data;atlas=image;let distance=0;scene.distances=scene.frames.map((p,i)=>{if(i){const q=scene.frames[i-1];distance+=Math.hypot(p[1]-q[1],p[2]-q[2],p[3]-q[3]);}return distance;});
-    $('task-summary').textContent=`场景 0${index} · ${titles[index-1]} · 二维码前停车`;
+    $('task-summary').textContent=`场景 0${index} · ${titles[index-1]} · 随机5柱 · 二维码前停车`;
     $('scene-id').textContent=data.scene;
     $('loading').classList.add('hidden');enable(true);render();
     if(target)seek(target);
@@ -166,7 +166,7 @@ async function load(index, target=0) {
     $('playback-status').textContent='加载失败';$('loading-message').textContent=error.message;$('loading').classList.add('load-failed');$('retry-load').hidden=false;
   } finally {clearTimeout(timer);}
 }
-function seek(n){requestedFrame=null;resumeAfterBuffer=false;if(scene)video.currentTime=Math.max(0,Math.min(scene.frames.length-1,n))/15+.001;}
+function seek(n){requestedFrame=null;resumeAfterBuffer=false;if(scene)video.currentTime=Math.max(0,Math.min(scene.frames.length-1,n))/scene.fps+.001;}
 async function toggle(){if(!scene)return;if(requestedFrame!==null&&resumeAfterBuffer){resumeAfterBuffer=false;video.pause();return;}if(video.paused){if(video.ended)video.currentTime=0;try{await video.play();}catch{ $('playback-status').textContent='点击播放以继续'; }}else {resumeAfterBuffer=false;video.pause();}render();}
 $('play-button').onclick=toggle;$('restart-button').onclick=()=>seek(0);
 $('step-back').onclick=()=>{video.pause();seek(frame-1);};$('step-forward').onclick=()=>{video.pause();seek(frame+1);};

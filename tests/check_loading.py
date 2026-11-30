@@ -180,7 +180,7 @@ def main():
             data=json.loads((ROOT/f'dist/media/cf-{case}-display.json').read_text())
             page.goto(f'{base}?task=CF&scene={variant}')
             wait_ready(page)
-            for frame in [0,7,8,15,16,64,len(data['frames'])-1,0]:
+            for frame in [0,7,8,15,16,min(64,len(data['frames'])-1),len(data['frames'])-1,0]:
                 seek(page,frame)
                 for eye, name in enumerate(['eye-left','eye-right']):
                     x=(frame%8)*128+64+eye*32; y=(frame//8)*48

@@ -115,6 +115,17 @@ export class ModelNetwork {
       {id:'latent',x:.83,name:'隐藏层 2',detail:'64 · SiLU'},
       {id:'actions',x:.955,name:'动作输出',detail:'前进 / 偏航'},
     ];
+    if(this.crazyflie && topology.layers.some(l=>l.id==='memory')) this.stages=[
+      {id:'eyes',x:.06,name:'灰度裁剪',detail:'32 × 32 / 裁剪'},
+      {id:'vision',x:.265,name:'FlyVis 视觉网络',detail:'连续活动'},
+      {id:'pooled',x:.46,name:'运动特征',detail:'144 · 标准化'},
+      {id:'compressed',x:.56,name:'固定池化',detail:'104 维'},
+      {id:'readout',x:.65,name:'视觉读出',detail:'1 · tanh'},
+      {id:'latent',x:.725,name:'视觉编码',detail:'1 · tanh'},
+      {id:'memory',x:.80,name:'时序记忆',detail:'EMA 400 ms'},
+      {id:'control',x:.87,name:'动作控制',detail:'1 · tanh'},
+      {id:'actions',x:.955,name:'动作输出',detail:'前进 / 偏航'},
+    ];
     // Unknown display layers still get a finite position and inspectable label.
     const remaining = topology.layers.filter(l => !this.stages.some(s => s.id === l.id) && l.id !== 'logits');
     remaining.forEach((layer, index) => this.stages.push({id:layer.id, x:.5 + .4 * (index + 1)/(remaining.length + 1),
@@ -168,7 +179,7 @@ export class ModelNetwork {
     if (pending.has(chunk.start)) return pending.get(chunk.start);
     const layout=this.scene.networkLayout, signal=this.signal;
     const promise=(async()=>{
-      const image=await loadImage(`${chunk.url}?v=${this.crazyflie?'cf-sensors-20261123':'loading-20261118b'}`,signal);
+      const image=await loadImage(`${chunk.url}?v=${this.crazyflie?'cf-random5-20261130':'loading-20261118b'}`,signal);
       const canvas=document.createElement('canvas');
       try {
         if (signal.aborted) throw signal.reason || new DOMException('回放已切换','AbortError');
@@ -535,7 +546,7 @@ export class ModelNetwork {
       const focused = (this.focus === 'all' || this.focus === node.stage) && (this.cellType < 0 || node.stage !== 'vision' || node.type === this.cellType);
       ctx.globalAlpha = focused ? (this.hasActivity ? this.data.pixels[this.pixelOffset(i)+3]/255 : node.stage === 'vision' ? .30 : .6) : .13;
       ctx.fillStyle = this.hasActivity ? this.colorAt(i) : COLORS[128];
-      const size = node.stage === 'actions' ? (compact ? 7 : 10) : node.stage === 'vision' ? Math.max(overview ? .9 : 0, (1 + Math.abs(norm) * .8) * s) : Math.max(this.crazyflie?1.5:['readout','latent','memory','control'].includes(node.stage)?4.5:overview?1.5:0,(this.crazyflie?1.8+Math.abs(norm):3.3+Math.abs(norm)*1.5)*s);
+      const size = node.stage === 'actions' ? (compact ? 7 : 10) : node.stage === 'vision' ? Math.max(overview ? .9 : 0, (1 + Math.abs(norm) * .8) * s) : Math.max(this.crazyflie?(this.layerById.get(node.stage)?.width===1?4.5:1.5):['readout','latent','memory','control'].includes(node.stage)?4.5:overview?1.5:0,(this.crazyflie?1.8+Math.abs(norm):3.3+Math.abs(norm)*1.5)*s);
       if (node.stage !== 'vision') {
         ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI * 2); ctx.fill();
         if (node.stage !== 'actions') { ctx.strokeStyle = '#9bbfb43d'; ctx.lineWidth = .55; ctx.stroke(); }
