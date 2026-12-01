@@ -1,20 +1,20 @@
-import { ModelNetwork } from './model-network.js?v=cf-random5-20261130';
+import { ModelNetwork } from './model-network.js?v=cf-sim228-20261201';
 // Read-only presentation: video, recorded camera crops and rounded telemetry.
 const $ = id => document.getElementById(id);
 const video = $('replay-source');
 const cases = ['success', 'collision', 'timeout'];
-const titles = ['绕障停稳', '碰撞障碍', '接近但未停稳'];
+const titles = ['绕障停稳', '碰撞障碍', '未完成目标停车'];
 let scene, atlas, frame = 0, selectedCell = 0, generation = 0, controller, active = 1;
 const requestedScene = Number(new URLSearchParams(location.search).get('scene'));
 let selected = Number.isInteger(requestedScene) && requestedScene >= 1 && requestedScene <= 3 ? requestedScene : 1;
-const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = './crazyflie.css?v=cf-random5-20261130'; document.head.append(css);
+const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = './crazyflie.css?v=cf-sim228-20261201'; document.head.append(css);
 document.body.classList.add('crazyflie');
 document.querySelectorAll('[data-difficulty]').forEach(button => {
   const cf = button.dataset.difficulty === 'CF';
   button.classList.toggle('active', cf); button.setAttribute('aria-pressed', String(cf));
   button.onclick = () => { if (!cf) location.href = `./?task=${button.dataset.difficulty}`; };
 });
-document.querySelector('.model-tag').textContent = 'Crazyflie · FlyVis + Tiny BIO · 113 参数';
+document.querySelector('.model-tag').textContent = 'Crazyflie · FlyVis + Tiny BIO · 228 参数';
 document.querySelector('.column-heading').innerHTML = '<h2>视觉输入</h2><span>单相机 / 双裁剪</span>';
 document.querySelector('.eye-card .readout-caption').textContent = 'BOX 缩放 → RGB 均值 / 255 → FlyVis';
 $('eyes-title').textContent = '灰度裁剪';
@@ -39,12 +39,12 @@ document.querySelector('.output-caption').textContent = '8.6 Hz 策略指令 →
 document.querySelector('.quality-control').hidden = true;
 $('panel-divider').hidden = true;
 // Keep the same interactive model canvas and dialogs as the other tasks.
-$('network-dialog-title').textContent='Crazyflie · 冻结 FlyVis + Tiny BIO · 113 参数';
-document.querySelector('.network-flow-note').textContent = 'FlyVis → 固定104 → tanh → EMA 400 ms → 动作';
+$('network-dialog-title').textContent='Crazyflie · 冻结 FlyVis + Tiny BIO · 228 参数';
+document.querySelector('.network-flow-note').textContent = 'FlyVis → 固定104 → 2 → EMA(2) 400 ms → 动作';
 const inputs=document.querySelector('.input-column');
 inputs.insertBefore(document.querySelector('.hex-card'),document.querySelector('.eye-card'));
 document.querySelector('.footer').innerHTML = '<span>ConnectomeFlight · FlyVis × Crazyflie</span><span>成功 / 碰撞 / 超时 · 冻结回放</span>';
-document.querySelector('#info-dialog .info-content').innerHTML = `<p>当前展示随机5柱选定模型：冻结 FlyVis → 144维 T4/T5 特征 → 固定嵌套池化104维 → 1 → 1 → EMA（0.4秒）→ 1 → 2；可训练参数113个，视觉和控制激活均为 tanh。策略仅使用视觉，位置、速度和地图仅供显示。</p><p>2026-11-30 完成的训练方法批次在验证集选定该权重；随机5柱正式测试为64布局×3初始条件，138/192成功（71.88%），52次碰撞、2次超时。该批次未改善随机5柱的既有权重。页面展示同一检查点重新记录的三个代表案例，不以观看测试案例重新选模，也不据此重算成功率。</p><p>控制8.6 Hz；FlyVis按24/25个子步交替，精确保持210 Hz神经时钟。保留RAW8灰度预处理及估计171 ms动作延迟。画面中的64×48图是保存的预处理相机输入，裁剪为32×32后经BoxEye采样。模型活动、T4/T5与感官图由保存输入和冻结模型离线重建；亮度表示连续活动，不是生物脉冲。EMA跨时间连接省略；末帧保持最后执行动作的网络状态。</p><p>两镜头从同一 MuJoCo 状态渲染，网页不运行策略推理。官方PID仿真仍使用真值状态，电机、延迟和相机近似尚不等同实机验证。</p>`;
+document.querySelector('#info-dialog .info-content').innerHTML = `<p>当前 Sim 模型 center228_bc_09：冻结 FlyVis → 144维 T4/T5 → 固定池化104维 → 2 → 2 → EMA(2) → 2 → 2，共228个可训练参数，tanh激活，EMA时间常数0.4秒。中点固定一柱、其余四柱随机。策略不输入位置、速度、IMU或任务阶段。</p><p>保留模型原测试为134/192成功（69.79%），独立新布局为132/192（68.75%）；每组64布局×3初始条件。当前三个代表回放在本机用原权重和原配置重新录制，不据此重新估计成功率。</p><p>视觉控制8.6 Hz，冻结FlyVis精确210 Hz；前进指令上限0.25 m/s。沿用RAW8灰度、相机几何、官方PID及1500 Hz物理，171 ms延迟与电机等仍含近似。成功必须同时满足目标距离、三维速度、朝向和高度条件，并连续保持2秒。尚未经实机闭环验证。</p><p>双镜头、灰度裁剪、六边形采样、T4/T5、228参数策略活动与动作来自同次闭环记录。节点亮度表示连续模型活动，不是生物脉冲；EMA跨时连线省略。终止帧保持最后执行动作的模型状态，末尾约1.5秒停留。网页不运行策略推理或训练。</p>`;
 const details=document.createElement('details');details.innerHTML='<summary>视觉细胞与显示说明</summary><p id="network-population"></p><p id="network-sampling"></p><p id="network-validation"></p><div id="network-cell-types" class="network-cell-types"></div>';
 document.querySelector('#info-dialog .info-content').append(details);
 const network=new ModelNetwork();network.crazyflie=true;
@@ -122,7 +122,7 @@ function render(mediaTime = video.currentTime) {
   $('sim-time').textContent = $('topdown-time').textContent = `T + ${row[0].toFixed(3)} S`;
   for(let eye=0;eye<2;eye++){drawHex($(eye?'hex-right':'hex-left'),'visual',eye);drawHex($(eye?'t4-right':'t4-left'),'activity',eye);}
   $('network-action-0').textContent = row[5].toFixed(3);$('network-action-1').textContent = row[4].toFixed(3);
-  for(const [i,value,limit] of [[0,row[5],.6],[1,row[4],.8]]) {
+  for(const [i,value,limit] of [[0,row[5],.25],[1,row[4],.8]]) {
     const bar=$(`network-action-bar-${i}`);
     bar.style.setProperty('--value',`${Math.min(1,Math.abs(value)/limit)*50}%`);
     bar.classList.toggle('negative',value<0);
@@ -146,18 +146,18 @@ async function load(index, target=0) {
   const stem=`./media/cf-${cases[index-1]}`;
   let timer=setTimeout(()=>loadController.abort(new Error('加载超时，请重试')),30000);
   try {
-    const data=await fetch(`${stem}-display.json?v=cf-random5-20261130`,{signal}).then(r=>{if(!r.ok)throw new Error('回放数据载入失败');return r.json();});
+    const data=await fetch(`${stem}-display.json?v=cf-sim228-20261201`,{signal}).then(r=>{if(!r.ok)throw new Error('回放数据载入失败');return r.json();});
     if(data.format!=='crazyflie-presentation-v1'||!data.frames.length)throw new Error('回放数据格式不匹配');
     if(token!==generation)return;
     const networkReady=network.loadScene({...data,frames:data.frames.length},`Crazyflie · ${titles[index-1]}`,signal);
-    const image=new Image();image.src=`${stem}-inputs.png?v=cf-random5-20261130`;
+    const image=new Image();image.src=`${stem}-inputs.png?v=cf-sim228-20261201`;
     const ready=new Promise((resolve,reject)=>{video.onloadeddata=resolve;video.onerror=()=>reject(new Error('视频载入失败'));});
-    video.src=`${stem}.mp4?v=cf-random5-20261130`;video.load();
+    video.src=`${stem}.mp4?v=cf-sim228-20261201`;video.load();
     await Promise.race([Promise.all([image.decode(),ready,networkReady]),new Promise((_,reject)=>{if(signal.aborted)reject(new Error('加载已取消或超时'));else signal.addEventListener('abort',()=>reject(new Error('加载已取消或超时')),{once:true});})]);
     if(token!==generation)return;
     if(Math.abs(video.duration-data.frames.length/data.fps)>.11)throw new Error('视频帧数不匹配');
     scene=data;atlas=image;let distance=0;scene.distances=scene.frames.map((p,i)=>{if(i){const q=scene.frames[i-1];distance+=Math.hypot(p[1]-q[1],p[2]-q[2],p[3]-q[3]);}return distance;});
-    $('task-summary').textContent=`场景 0${index} · ${titles[index-1]} · 随机5柱 · 二维码前停车`;
+    $('task-summary').textContent=`场景 0${index} · ${titles[index-1]} · 固定中柱＋随机四柱 · 二维码前停车`;
     $('scene-id').textContent=data.scene;
     $('loading').classList.add('hidden');enable(true);render();
     if(target)seek(target);

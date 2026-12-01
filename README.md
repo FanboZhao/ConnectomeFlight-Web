@@ -21,7 +21,7 @@ Everything is a frozen replay. The browser does not run the policy, call a serve
 
 ## Highlights
 
-- **Crazyflie navigation.** A third task alongside visual and visuo-olfactory navigation, with success, collision and timeout replays. Open `?task=CF&scene=1`. Recorded camera crops, trajectory, physical-unit commands and qualifying-stop time share the video timeline. The model panel reconstructs continuous frozen FlyVis + Tiny BIO activity from saved camera inputs and shows sampled real connections. Both cameras are rendered directly from the same MuJoCo state. Crops show the RGB-channel mean grayscale actually fed to FlyVis, with 721-receptor BoxEye maps below and full T4a–T5d maps in the lower sensor panel. The current random-five-pillar model has 113 trainable parameters (104 → 1 → 1 → EMA 400 ms → 1 → 2), with an 8.6 Hz controller and an exact 210 Hz FlyVis clock. Formal test results were 138/192 successes; the three illustrative replays do not re-estimate that rate.
+- **Crazyflie navigation.** A third task alongside visual and visuo-olfactory navigation, with success, collision and timeout replays. Open `?task=CF&scene=1`. Recorded camera crops, trajectory, physical-unit commands and qualifying-stop time share the video timeline. The model panel reconstructs continuous frozen FlyVis + Tiny BIO activity from saved camera inputs and shows sampled real connections. Both cameras are rendered directly from the same MuJoCo state. Crops show the RGB-channel mean grayscale actually fed to FlyVis, with 721-receptor BoxEye maps below and full T4a–T5d maps in the lower sensor panel. The current fixed-center plus four random pillar model has 228 trainable parameters (104 → 2 → 2 → EMA(2) 400 ms → 2 → 2), with an 8.6 Hz controller and an exact 210 Hz FlyVis clock. Original tests yielded 134/192 successes (69.79%); independent new layouts yielded 132/192 (68.75%). The forward command is capped at 0.25 m/s; the three illustrative replays do not re-estimate that rate.
 
 - **Three tasks, three replays each.** Compare fly obstacle layouts and odor-source locations, or inspect Crazyflie success, collision and timeout cases.
 - **Synchronized views.** Follow camera, top-down camera, eyes, T4/T5 activity, odor field, trajectory and action readouts share one timeline.
@@ -39,8 +39,8 @@ Everything is a frozen replay. The browser does not run the policy, call a serve
 | D4 · visuo-olfactory | 01 | Lower odor source | 417 |
 | D4 · visuo-olfactory | 02 | Upper odor source, mirrored tree layout | 420 |
 | D4 · visuo-olfactory | 03 | Central odor source, different tree layout | 399 |
-| Crazyflie · visual | 01 | Successful stop at QR target | 152 |
-| Crazyflie · visual | 02 | Obstacle collision | 49 |
+| Crazyflie · visual | 01 | Successful stop at QR target | 195 |
+| Crazyflie · visual | 02 | Obstacle collision | 209 |
 | Crazyflie · visual | 03 | Timeout before sustained stop | 272 |
 
 Use `?task=D4&scene=2` to open a scene directly, and `&frame=220` to start at a frame.

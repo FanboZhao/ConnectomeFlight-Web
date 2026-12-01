@@ -178,6 +178,8 @@ def main():
             page.on('pageerror', lambda error: cf_errors.append(str(error)))
             image=Image.open(ROOT/f'dist/media/cf-{case}-inputs.png').convert('RGBA')
             data=json.loads((ROOT/f'dist/media/cf-{case}-display.json').read_text())
+            assert data['scene'].startswith('center_fixed_5_test_')
+            assert all(row[5]<=.25 for row in data['frames'])
             page.goto(f'{base}?task=CF&scene={variant}')
             wait_ready(page)
             for frame in [0,7,8,15,16,min(64,len(data['frames'])-1),len(data['frames'])-1,0]:

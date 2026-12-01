@@ -30,7 +30,7 @@ const VIS115_STAGES = [
   { id:'readout', x:.65, name:'视觉读出', detail:'1 · ReLU' },
   { id:'latent', x:.725, name:'视觉编码', detail:'1 · ReLU' },
   { id:'memory', x:.80, name:'时序记忆', detail:'1 · EMA 50 ms' },
-  { id:'control', x:.87, name:'动作控制', detail:'1 · tanh' },
+  { id:'control', x:.87, name:'动作控制', detail:'2 · tanh' },
   { ...STAGES[6], x:.955 },
 ];
 // The Vis115 residual policy retains its visual action branch and adds a
@@ -42,7 +42,7 @@ const RESIDUAL_STAGES = [
   { id:'readout', x:.625, y:.28, name:'视觉读出', detail:'1 · ReLU' },
   { id:'latent', x:.69, y:.28, name:'视觉编码', detail:'1 · ReLU' },
   { id:'memory', x:.755, y:.28, name:'视觉记忆', detail:'1 · EMA 50 ms' },
-  { id:'control', x:.825, y:.28, name:'基础控制', detail:'1 · tanh' },
+  { id:'control', x:.825, y:.28, name:'基础控制', detail:'2 · tanh' },
   { id:'baseLogits', x:.895, y:.28, name:'基础输出', detail:'3 · linear' },
   { id:'odorInput', x:.52, y:.74, name:'嗅觉输入', detail:'2 · normalized' },
   { id:'odorMemory', x:.635, y:.74, name:'嗅觉记忆', detail:'32 · RNN tanh' },
@@ -120,10 +120,10 @@ export class ModelNetwork {
       {id:'vision',x:.265,name:'FlyVis 视觉网络',detail:'连续活动'},
       {id:'pooled',x:.46,name:'运动特征',detail:'144 · 标准化'},
       {id:'compressed',x:.56,name:'固定池化',detail:'104 维'},
-      {id:'readout',x:.65,name:'视觉读出',detail:'1 · tanh'},
-      {id:'latent',x:.725,name:'视觉编码',detail:'1 · tanh'},
-      {id:'memory',x:.80,name:'时序记忆',detail:'EMA 400 ms'},
-      {id:'control',x:.87,name:'动作控制',detail:'1 · tanh'},
+      {id:'readout',x:.65,name:'视觉读出',detail:'2 · tanh'},
+      {id:'latent',x:.725,name:'视觉编码',detail:'2 · tanh'},
+      {id:'memory',x:.80,name:'时序记忆',detail:'2 · EMA 400 ms'},
+      {id:'control',x:.87,name:'动作控制',detail:'2 · tanh'},
       {id:'actions',x:.955,name:'动作输出',detail:'前进 / 偏航'},
     ];
     // Unknown display layers still get a finite position and inspectable label.
@@ -179,7 +179,7 @@ export class ModelNetwork {
     if (pending.has(chunk.start)) return pending.get(chunk.start);
     const layout=this.scene.networkLayout, signal=this.signal;
     const promise=(async()=>{
-      const image=await loadImage(`${chunk.url}?v=${this.crazyflie?'cf-random5-20261130':'loading-20261118b'}`,signal);
+      const image=await loadImage(`${chunk.url}?v=${this.crazyflie?'cf-sim228-20261201':'loading-20261118b'}`,signal);
       const canvas=document.createElement('canvas');
       try {
         if (signal.aborted) throw signal.reason || new DOMException('回放已切换','AbortError');
@@ -546,7 +546,7 @@ export class ModelNetwork {
       const focused = (this.focus === 'all' || this.focus === node.stage) && (this.cellType < 0 || node.stage !== 'vision' || node.type === this.cellType);
       ctx.globalAlpha = focused ? (this.hasActivity ? this.data.pixels[this.pixelOffset(i)+3]/255 : node.stage === 'vision' ? .30 : .6) : .13;
       ctx.fillStyle = this.hasActivity ? this.colorAt(i) : COLORS[128];
-      const size = node.stage === 'actions' ? (compact ? 7 : 10) : node.stage === 'vision' ? Math.max(overview ? .9 : 0, (1 + Math.abs(norm) * .8) * s) : Math.max(this.crazyflie?(this.layerById.get(node.stage)?.width===1?4.5:1.5):['readout','latent','memory','control'].includes(node.stage)?4.5:overview?1.5:0,(this.crazyflie?1.8+Math.abs(norm):3.3+Math.abs(norm)*1.5)*s);
+      const size = node.stage === 'actions' ? (compact ? 7 : 10) : node.stage === 'vision' ? Math.max(overview ? .9 : 0, (1 + Math.abs(norm) * .8) * s) : Math.max(this.crazyflie?(this.layerById.get(node.stage)?.width<=2?4.5:1.5):['readout','latent','memory','control'].includes(node.stage)?4.5:overview?1.5:0,(this.crazyflie?1.8+Math.abs(norm):3.3+Math.abs(norm)*1.5)*s);
       if (node.stage !== 'vision') {
         ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI * 2); ctx.fill();
         if (node.stage !== 'actions') { ctx.strokeStyle = '#9bbfb43d'; ctx.lineWidth = .55; ctx.stroke(); }
