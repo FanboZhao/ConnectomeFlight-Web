@@ -1,4 +1,5 @@
-import { ModelNetwork } from './model-network.js?v=cf-sim228-20261201';
+import { ModelNetwork } from './model-network.js?v=fast-open-20261203';
+import { abortable, loadImage, loadReplayAssets, waitForVideo } from './resource.js?v=fast-open-20261203';
 // Read-only presentation: video, recorded camera crops and rounded telemetry.
 const $ = id => document.getElementById(id);
 const video = $('replay-source');
@@ -62,12 +63,21 @@ $('info-close').onclick = () => $('info-dialog').close();
 for (const dialog of document.querySelectorAll('dialog')) dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
 const enable = on => document.querySelectorAll('#network-expand,[data-network-reset],#play-button,#restart-button,#step-back,#step-forward,#timeline,#loop-button,#share-open,[data-camera-view],[data-playback-toggle],[data-playback-timeline]').forEach(el => { el.disabled = !on; });
 function paint(id, x, y, w, h) {
-  const canvas = $(id); canvas.width = w; canvas.height = h;
-  const ctx = canvas.getContext('2d'); ctx.drawImage(video, x, y, w, h, 0, 0, w, h);
+  const canvas = $(id);
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+  const ctx = canvas.getContext('2d', {alpha: false});
+  ctx.drawImage(video, x, y, w, h, 0, 0, w, h);
 }
-function input(id, dx, width, height) {
-  const canvas = $(id); canvas.width = width; canvas.height = height;
-  canvas.getContext('2d').drawImage(atlas, (frame % 8) * 128 + dx, Math.floor(frame / 8) * 48, width, height, 0, 0, width, height);
+function paintInputs() {
+  const raw = $('cf-raw');
+  if (scene.sensorOffsets.cameraSize) network.paintRawCamera(raw);
+  else raw.getContext('2d').drawImage(atlas, (frame % 8) * 128, Math.floor(frame / 8) * 48, 64, 48, 0, 0, 64, 48);
+  for (const [eye, id] of ['eye-left', 'eye-right'].entries()) {
+    $(id).getContext('2d').drawImage(network.eyeCanvas[eye], 0, 0);
+  }
 }
 const hexPaths=new WeakMap();
 function drawHex(canvas,kind,eye) {
@@ -108,13 +118,13 @@ function drawMap() {
   const p=scene.frames[frame];ctx.beginPath();ctx.arc(...xy(p[1],p[2]),4,0,Math.PI*2);ctx.fillStyle='#e8c78e';ctx.fill();
 }
 function render(mediaTime = video.currentTime) {
-  if(!scene || !atlas || video.readyState<2 || video.seeking) return;
+  if(!scene || video.readyState<2 || video.seeking) return;
   const nextFrame=Math.min(scene.frames.length-1, Math.max(0, Math.round(mediaTime*scene.fps)));
   if(!network.hasFrame(nextFrame)){ensureNetwork(nextFrame);return;}
   frame=nextFrame;network.setFrame(frame);network.setPlaybackActive(!video.paused);
   const row = scene.frames[frame];
   paint('camera-image',0,0,640,400); paint('topdown-image',640,0,640,400);
-  input('cf-raw',0,64,48);input('eye-left',64,32,32);input('eye-right',96,32,32);drawMap();
+  paintInputs();drawMap();
   if($('camera-dialog').open) paint('camera-image-large', ...(active===1?[0,0,640,400]:[640,0,640,400]));
   $('position-xy').textContent = `${row[1].toFixed(2)}, ${row[2].toFixed(2)}`;
   $('distance').textContent = `${scene.distances[frame].toFixed(2)} m`;
@@ -139,22 +149,38 @@ function render(mediaTime = video.currentTime) {
 }
 async function load(index, target=0) {
   const token=++generation; controller?.abort(); controller=new AbortController();const signal=controller.signal;const loadController=controller;selected=index;requestedFrame=null;resumeAfterBuffer=false;network.clearScene();
-  video.pause();enable(false);scene=null;atlas=null;$('loading').classList.remove('hidden','load-failed');$('retry-load').hidden=true;
+  video.pause();enable(false);scene=null;atlas=null;$('loading').classList.remove('hidden','load-failed','show-preview');$('retry-load').hidden=true;
+  for (const id of ['load-video', 'load-activity']) $(id).classList.remove('complete');
   $('playback-status').textContent='加载中';$('loading-message').textContent='正在准备 Crazyflie 同步回放…';$('loading-hint').textContent='飞行画面与真实相机输入来自同一条轨迹记录';
   const url=new URL(location.href);url.searchParams.set('task','CF');url.searchParams.set('scene',index);url.searchParams.delete('frame');history.replaceState({},'',url);
   document.querySelectorAll('[data-scene]').forEach((button,i)=>{button.classList.toggle('active',i===index-1);button.setAttribute('aria-pressed',String(i===index-1));button.querySelector('.scene-detail').textContent=titles[i];button.onclick=()=>load(i+1);});
-  const stem=`./media/cf-${cases[index-1]}`;
-  let timer=setTimeout(()=>loadController.abort(new Error('加载超时，请重试')),30000);
+  const stem=`cf-${cases[index-1]}`;
+  const source=`./media/${stem}.mp4?v=cf-video-markers-20261203`;
+  const timer=setTimeout(()=>loadController.abort(new Error('加载超时，请重试')),90000);
   try {
-    const data=await fetch(`${stem}-display.json?v=cf-sim228-20261201`,{signal}).then(r=>{if(!r.ok)throw new Error('回放数据载入失败');return r.json();});
-    if(data.format!=='crazyflie-presentation-v1'||!data.frames.length)throw new Error('回放数据格式不匹配');
+    const mediaReady=waitForVideo(video, signal, source).then(() => {
+      if (token !== generation) return;
+      paint('camera-image',0,0,640,400);
+      paint('topdown-image',640,0,640,400);
+      $('load-video').classList.add('complete');
+      $('loading').classList.add('show-preview');
+    });
+    video.src=source;video.load();video.playbackRate=Number($('speed').value);
+    const dataReady=loadReplayAssets(stem, {signal}).then(async assets => {
+      const data=assets.scene;
+      if (data.format !== 'crazyflie-presentation-v1' || !data.frames.length) throw new Error('回放数据格式不匹配');
+      if (token !== generation || signal.aborted) return;
+      const oldAtlas=data.sensorOffsets.cameraSize ? null : loadImage(`./media/${stem}-inputs.png?v=cf-sim228-20261201`, signal);
+      const [, image]=await Promise.all([
+        network.loadScene({...data,frames:data.frames.length}, `Crazyflie · ${titles[index-1]}`, signal, assets),
+        oldAtlas,
+      ]);
+      if (token === generation) $('load-activity').classList.add('complete');
+      return {data, image};
+    });
+    const [result]=await abortable(Promise.all([dataReady, mediaReady]), signal);
     if(token!==generation)return;
-    const networkReady=network.loadScene({...data,frames:data.frames.length},`Crazyflie · ${titles[index-1]}`,signal);
-    const image=new Image();image.src=`${stem}-inputs.png?v=cf-sim228-20261201`;
-    const ready=new Promise((resolve,reject)=>{video.onloadeddata=resolve;video.onerror=()=>reject(new Error('视频载入失败'));});
-    video.src=`${stem}.mp4?v=cf-video-markers-20261203`;video.load();
-    await Promise.race([Promise.all([image.decode(),ready,networkReady]),new Promise((_,reject)=>{if(signal.aborted)reject(new Error('加载已取消或超时'));else signal.addEventListener('abort',()=>reject(new Error('加载已取消或超时')),{once:true});})]);
-    if(token!==generation)return;
+    const {data, image}=result;
     if(Math.abs(video.duration-data.frames.length/data.fps)>.11)throw new Error('视频帧数不匹配');
     scene=data;atlas=image;let distance=0;scene.distances=scene.frames.map((p,i)=>{if(i){const q=scene.frames[i-1];distance+=Math.hypot(p[1]-q[1],p[2]-q[2],p[3]-q[3]);}return distance;});
     $('task-summary').textContent=`场景 0${index} · ${titles[index-1]} · 固定中柱＋随机四柱 · 二维码前停车`;
@@ -163,6 +189,8 @@ async function load(index, target=0) {
     if(target)seek(target);
   } catch(error) {
     if(token!==generation)return;
+    loadController.abort(error);
+    video.removeAttribute('src');video.load();
     $('playback-status').textContent='加载失败';$('loading-message').textContent=error.message;$('loading').classList.add('load-failed');$('retry-load').hidden=false;
   } finally {clearTimeout(timer);}
 }

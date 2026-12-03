@@ -1,4 +1,6 @@
 // Bounded, cancellable loading shared by scene data and display images.
+export const REPLAY_VERSION = 'fast-open-20261203';
+
 export function abortable(promise, signal) {
   return new Promise((resolve, reject) => {
     const clean=()=>signal.removeEventListener('abort',aborted);
@@ -65,4 +67,63 @@ export async function loadImage(url, signal) {
     return image;
   } catch (error) { image.src=''; throw error; }
   finally { URL.revokeObjectURL(objectURL); }
+}
+
+let sharedVisionNodes;
+
+export async function loadReplayAssets(stem, {signal, onProgress} = {}) {
+  const base = `./media/${stem}`;
+  const metadata = fetchResource(`${base}-display.json?v=${REPLAY_VERSION}`, {signal, onProgress});
+  const firstImage = loadImage(`${base}-activity-0000.png?v=${REPLAY_VERSION}`, signal);
+  const vision = sharedVisionNodes ? Promise.resolve(sharedVisionNodes) :
+    fetchResource(`./media/vision-nodes.json?v=${REPLAY_VERSION}`, {signal}).then(rows => {
+      sharedVisionNodes = rows;
+      return rows;
+    });
+  // Inline geometry is still supported for older exports. Attach the error
+  // handler immediately, because the independent request can finish first.
+  const visionResult = vision.then(nodes => ({nodes}), error => ({error}));
+  const geometry = metadata.then(async scene => {
+    if (!scene.networkLayout?.sharedVision) return null;
+    const {nodes, error} = await visionResult;
+    if (error) throw error;
+    if (!Array.isArray(nodes) || nodes.length !== scene.networkLayout.sampledNodesPerEye) {
+      throw new Error('视觉节点布局不匹配');
+    }
+    return nodes;
+  });
+  const [scene, image, visionNodes] = await Promise.all([metadata, firstImage, geometry]);
+  return {scene, firstImage: image, visionNodes};
+}
+
+export function waitForVideo(video, signal, source) {
+  return new Promise((resolve, reject) => {
+    const url = new URL(source, location.href).href;
+    const events = ['loadeddata', 'canplay', 'loadedmetadata', 'progress', 'seeked'];
+    const clean = () => {
+      events.forEach(event => video.removeEventListener(event, loaded));
+      video.removeEventListener('error', failed);
+      signal.removeEventListener('abort', aborted);
+      clearInterval(poll);
+    };
+    const loaded = () => {
+      if (video.currentSrc !== url || video.readyState < 2) return;
+      clean();
+      resolve();
+    };
+    const failed = () => {
+      clean();
+      reject(new Error('飞行画面加载失败，请重试'));
+    };
+    const aborted = () => {
+      clean();
+      reject(signal.reason || new DOMException('回放已切换', 'AbortError'));
+    };
+    const poll = setInterval(loaded, 200);
+    events.forEach(event => video.addEventListener(event, loaded));
+    video.addEventListener('error', failed);
+    signal.addEventListener('abort', aborted, {once: true});
+    if (signal.aborted) aborted();
+    else loaded();
+  });
 }

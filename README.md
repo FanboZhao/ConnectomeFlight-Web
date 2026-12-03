@@ -79,7 +79,7 @@ Each scene ships with H.264 videos in smooth and HD quality (two cameras side by
 
 ## Loading and recovery
 
-The default smooth videos are about 0.3–0.52 MB; the original HD videos remain available in the quality selector. Activity colors are split into 8-frame segments, with only the current segment required at startup and at most three decoded segments retained. The original atlases remain available as reference assets. Cameras, sensors and activity views remain on the same frame while a segment buffers.
+Startup downloads the video, scene data and first two frames of activity in parallel. All scenes share one visual node layout. Crazyflie camera inputs load with the matching activity segment. The camera shows its first frame while the other panels finish loading, and playback starts once all views can move together. Later segments load as needed and the browser retains up to three decoded segments. The quality selector still offers the original HD fly videos, and the original atlases are retained for reference.
 
 Startup errors show a reload action. Essential scene requests have a total deadline and bounded retries; optional odor backgrounds cannot block playback. The deployment runs six-scene browser checks covering eye-pixel correspondence, segment boundaries, seeking, request failures and cancellation.
 

@@ -2,6 +2,7 @@
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import re
+from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parent / 'dist'
 
@@ -38,7 +39,9 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header('Content-Type', self.guess_type(str(file)))
         self.send_header('Content-Length', str(end - start + 1))
         self.send_header('Accept-Ranges', 'bytes')
-        self.send_header('Cache-Control', 'no-store')
+        # Same short cache as the hosted site for versioned static assets.
+        versioned = 'v' in parse_qs(urlsplit(self.path).query)
+        self.send_header('Cache-Control', 'public, max-age=600' if versioned and file.suffix != '.html' else 'no-store')
         if request_range:
             self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
         self.end_headers()

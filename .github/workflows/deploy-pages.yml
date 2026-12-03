@@ -34,18 +34,21 @@ jobs:
               'dist/media/d3-appearance.png', 'dist/media/d4-appearance.png',
           }
           expected.update({'dist/crazyflie.js', 'dist/crazyflie.css'})
+          expected.add('dist/media/vision-nodes.json')
+          def activity_files(stem, count):
+              return {f'dist/media/{stem}-activity-{start:04d}.png' for start in (0,2,*range(8,count,8))}
           for case in ('success', 'collision', 'timeout'):
               expected.update(f'dist/media/cf-{case}{suffix}' for suffix in ('.mp4', '-inputs.png', '-display.json'))
           for case in ('success','collision','timeout'):
               count=len(json.loads(pathlib.Path(f'dist/media/cf-{case}-display.json').read_text())['frames'])
-              expected.update(f'dist/media/cf-{case}-activity-{start:04d}.png' for start in range(0,count,8))
+              expected.update(activity_files(f'cf-{case}', count))
           for task in ('d3','d4'):
               for index in (2,3):
                   expected.update(f'dist/media/{task}-{index}{suffix}' for suffix in ('.mp4','-display.json','-appearance.png'))
           scene_frames = {'d3':197,'d3-2':194,'d3-3':213,'d4':417,'d4-2':420,'d4-3':399}
           for name, frames in scene_frames.items():
               expected.add(f'dist/media/{name}-preview.mp4')
-              expected.update(f'dist/media/{name}-activity-{start:04d}.png' for start in range(0,frames,8))
+              expected.update(activity_files(name, frames))
           tracked = set(subprocess.check_output(['git','ls-files','-z']).decode().strip('\0').split('\0'))
           actual = {str(p) for p in pathlib.Path('.').rglob('*') if p.is_file() and '.git' not in p.parts}
           assert tracked == expected, f'Unexpected tracked files: {tracked ^ expected}'
@@ -70,6 +73,12 @@ jobs:
           optional = {'goalPositionsXYCm','activeGoal','odorConcentrations','odorFeatures'}
           scene_frames = {'d3':197,'d3-2':194,'d3-3':213,'d4':417,'d4-2':420,'d4-3':399}
           geometries = {'d3':set(),'d4':set()}
+          shared_vision = json.loads(pathlib.Path('dist/media/vision-nodes.json').read_text())
+          assert len(shared_vision) == 5819 and all(len(node)==7 for node in shared_vision)
+          def node_count(layout):
+              assert layout['sharedVision'] is True and layout['sampledNodesPerEye'] == len(shared_vision)
+              assert all(row[0] != 'vision' for row in layout['nodes'])
+              return 2 * len(shared_vision) + len(layout['nodes'])
           for case in ('success','collision','timeout'):
               count=len(json.loads(pathlib.Path(f'dist/media/cf-{case}-display.json').read_text())['frames'])
               assert 14<count<280
@@ -89,14 +98,18 @@ jobs:
               layout=display['networkLayout']
               assert layout['family']=='crazyflie' and layout['format']=='rendered-rgba-v1'
               assert [layer['width'] for layer in layout['layers']]==[144,104,2,2,2,2,2]
-              assert len(display['actions'])==count and display['sensorOffsets']=={'eyeSize':32,'hexVisual':len(layout['nodes'])+len(layout['edges']),'hexActivity':len(layout['nodes'])+len(layout['edges'])+1442}
+              n = node_count(layout)
+              base = n + len(layout['edges'])
+              assert len(display['actions'])==count and display['sensorOffsets']=={'eyeSize':32,'hexVisual':base,'hexActivity':base+1442,'cameraSize':[64,48]}
               assert len(display['hexUV'])==721 and all(len(uv)==2 for uv in display['hexUV'])
               assert layout['rowsPerFrame']*layout['imageWidth']>=display['sensorOffsets']['hexActivity']+11536
               assert all(len(node)==9 for node in layout['nodes'])
-              assert all(len(edge)==2 and all(0<=i<len(layout['nodes']) for i in edge) for edge in layout['edges'])
+              assert all(len(edge)==2 and all(0<=i<n for i in edge) for edge in layout['edges'])
               assert sum(c['frames'] for c in layout['appearanceChunks'])==count
+              assert [c['start'] for c in layout['appearanceChunks']] == [0,2,*range(8,count,8)]
               for chunk in layout['appearanceChunks']:
                   png=pathlib.Path('dist')/chunk['url'][2:]
+                  assert chunk['height'] == layout['rowsPerFrame'] * chunk['frames'] + 32 + 48
                   assert struct.unpack('>II',png.read_bytes()[16:24])==(layout['imageWidth'],chunk['height'])
                   assert chunk['height']<=4096
 
@@ -116,7 +129,7 @@ jobs:
               assert len(scene['topdownMarkerXY']) == frames
               assert all(len(p)==2 and all(round(v,1)==v and 0<=v<limit for v,limit in zip(p,(1280,720))) for p in scene['topdownMarkerXY'])
               layout = scene['networkLayout']
-              assert set(layout) == {'format','sampledNodesPerEye','fullNodesPerEye','cellTypes','layers','nodes','edges','appearance','imageWidth','imageHeight','rowsPerFrame','appearanceChunks'}
+              assert set(layout) == {'format','sampledNodesPerEye','fullNodesPerEye','cellTypes','layers','nodes','edges','appearance','imageWidth','imageHeight','rowsPerFrame','appearanceChunks','sharedVision'}
               assert layout['format'] == 'rendered-rgba-v1'
               assert all(set(t)=={'name','count','role'} for t in layout['cellTypes'])
               assert all(set(l)=={'id','width','title'} for l in layout['layers'])
@@ -131,7 +144,8 @@ jobs:
                   assert [l['id'] for l in layout['layers']] == ['pooled','compressed','readout','latent','memory','control','baseLogits','odorInput','odorMemory','residualHidden','residualLogits','logits','actions']
                   assert [l['width'] for l in layout['layers']] == [144,104,1,1,1,1,3,2,32,32,3,3,3]
               assert all(len(n)==9 and isinstance(n[0],str) for n in layout['nodes'])
-              assert all(len(e)==2 and all(isinstance(i,int) and 0<=i<len(layout['nodes']) for i in e) for e in layout['edges'])
+              n = node_count(layout)
+              assert all(len(e)==2 and all(isinstance(i,int) and 0<=i<n for i in e) for e in layout['edges'])
               assert set(scene['sensorOffsets']) == {'hexVisual','hexActivity','eyes','eyeSize'}
               size=scene['sensorOffsets']['eyeSize']
               assert layout['imageHeight'] == layout['rowsPerFrame']*frames + ((frames*2 + layout['imageWidth']//size - 1)//(layout['imageWidth']//size))*size
@@ -140,10 +154,10 @@ jobs:
               if task in layouts: assert structure == layouts[task], f'Model structure differs between scenes: {name}'
               else: layouts[task] = structure
               chunks = layout['appearanceChunks']
-              assert [c['start'] for c in chunks] == list(range(0,frames,8))
+              assert [c['start'] for c in chunks] == [0,2,*range(8,frames,8)]
               for chunk in chunks:
                   start = chunk['start']
-                  count = min(8,frames-start)
+                  count = 2 if start==0 else 6 if start==2 else min(8,frames-start)
                   assert chunk['frames'] == count
                   assert chunk['url'] == f'./media/{name}-activity-{start:04d}.png'
                   expected_height = layout['rowsPerFrame']*count + ((count*2 + layout['imageWidth']//size - 1)//(layout['imageWidth']//size))*size

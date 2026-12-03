@@ -3,6 +3,17 @@
 .camera-card > canvas { display:block; width:100%; height:100%; object-fit:contain; background:#080f15; }
 .camera-dialog > canvas { display:block; width:100%; height:auto; min-height:0; max-height:calc(100dvh - 180px); object-fit:contain; background:#080f15; }
 
+.loading.show-preview:not(.load-failed) {
+  inset:auto 12px 12px;
+  width:max-content;
+  max-width:calc(100% - 24px);
+  margin-inline:auto;
+  padding:7px 12px;
+  background:#0e1c27ee;
+  box-shadow:0 0 0 1px #a2c6d133;
+}
+.loading.show-preview:not(.load-failed) :is(.loading-orbit, .loading-steps, #loading-hint) { display:none; }
+
 .startup-retry { color: #a9dfc7; font-size: 12px; margin-top: 12px; }
 .startup-retry[hidden] { display: none; }
 

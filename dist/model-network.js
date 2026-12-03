@@ -1,4 +1,4 @@
-import { loadImage } from './resource.js?v=loading-20261118b';
+import { loadImage, REPLAY_VERSION } from './resource.js?v=fast-open-20261203';
 /* Interactive display renderer. Inputs are RGBA appearance pixels and display geometry. */
 const byId = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -93,7 +93,7 @@ export class ModelNetwork {
     this.bind();
   }
 
-  applyTopology(topology) {
+  applyTopology(topology, visionNodes) {
     if (topology.format !== 'rendered-rgba-v1') throw new Error('模型活动版本不匹配');
     this.topology = topology;
     this.layerById = new Map(topology.layers.map(layer => [layer.id, layer]));
@@ -133,11 +133,12 @@ export class ModelNetwork {
     this.projectionCache = new Map(); this.hover = null; this.cellType = -1; this.focus = 'all';
     byId('network-population').textContent = `${(topology.fullNodesPerEye * 2).toLocaleString()} 个视觉单元 · 显示 ${(topology.sampledNodesPerEye * 2).toLocaleString()} 个 · ${topology.cellTypes.length} 类细胞`;
     byId('network-sampling').textContent = '节点使用量化后的显示颜色；图形布局与交互保留，精确活动数值不公开。';
-    this.buildNodes(); this.buildTypeControls(); this.updateFocusButtons();
+    this.buildNodes(visionNodes); this.buildTypeControls(); this.updateFocusButtons();
   }
 
   clearScene() {
     this.loadId++; this.chunkCache = new Map(); this.chunkPending = new Map(); this.data = null; this.frame = 0; this.hasActivity = false; this.hover = null;
+    this.topology = null;
     byId('network-load').classList.remove('hidden');
     byId('network-load').textContent = '正在加载同一回放的真实模型活动…';
     byId('network-validation').textContent = '正在读取展示颜色贴图…';
@@ -147,17 +148,17 @@ export class ModelNetwork {
     this.invalidate();
   }
 
-  async loadScene(scene, taskName, signal) {
+  async loadScene(scene, taskName, signal, {firstImage, visionNodes} = {}) {
     const loadId=++this.loadId;
     this.scene=scene; this.taskName=taskName; this.signal=signal;
     this.chunkCache=new Map(); this.chunkPending=new Map();
     const layout=scene.networkLayout;
     if (!Array.isArray(layout.appearanceChunks) || !layout.appearanceChunks.length) throw new Error('场景分段信息缺失，请刷新页面');
-    this.applyTopology(layout);
+    this.applyTopology(layout, visionNodes);
     this.stride=layout.imageWidth*layout.rowsPerFrame;
     this.eyeSize=scene.sensorOffsets.eyeSize;
     this.eyeCanvas.forEach(c=>{c.width=c.height=this.eyeSize;});
-    await this.ensureFrame(0);
+    await this.ensureFrame(0, firstImage);
     if (loadId!==this.loadId || signal.aborted) return;
     this.frame=0; this.rgbCache=new Map(); this.hasActivity=true;
     this.setFrame(0);
@@ -171,7 +172,7 @@ export class ModelNetwork {
 
   hasFrame(frame) { return this.chunkCache?.has(this.chunkFor(frame)?.start); }
 
-  async ensureFrame(frame) {
+  async ensureFrame(frame, firstImage) {
     const chunk=this.chunkFor(frame);
     if (!chunk) throw new Error('回放分段不存在');
     const cache=this.chunkCache, pending=this.chunkPending;
@@ -179,7 +180,8 @@ export class ModelNetwork {
     if (pending.has(chunk.start)) return pending.get(chunk.start);
     const layout=this.scene.networkLayout, signal=this.signal;
     const promise=(async()=>{
-      const image=await loadImage(`${chunk.url}?v=${this.crazyflie?'cf-sim228-20261201':'loading-20261118b'}`,signal);
+      const version = layout.sharedVision ? REPLAY_VERSION : this.crazyflie ? 'cf-sim228-20261201' : 'loading-20261118b';
+      const image = firstImage || await loadImage(`${chunk.url}?v=${version}`, signal);
       const canvas=document.createElement('canvas');
       try {
         if (signal.aborted) throw signal.reason || new DOMException('回放已切换','AbortError');
@@ -203,8 +205,18 @@ export class ModelNetwork {
     try { return await promise; } finally { pending.delete(chunk.start); }
   }
 
-  buildNodes() {
-    this.nodes = this.topology.nodes.map(([stage,eye,type,unit,u,v,dx,dy,dz], index) => ({stage,eye,type,unit,original:unit,u,v,dx,dy,dz,index}));
+  buildNodes(visionNodes) {
+    this.nodes = [];
+    if (this.topology.sharedVision) {
+      for (const eye of [0, 1]) {
+        for (const [type, unit, u, v, dx, dy, dz] of visionNodes) {
+          this.nodes.push({stage:'vision', eye, type, unit, original:unit, u, v, dx, dy, dz, index:this.nodes.length});
+        }
+      }
+    }
+    for (const [stage, eye, type, unit, u, v, dx, dy, dz] of this.topology.nodes) {
+      this.nodes.push({stage, eye, type, unit, original:unit, u, v, dx, dy, dz, index:this.nodes.length});
+    }
     this.layerNodes = new Map(this.topology.layers.map(layer => [layer.id, []]));
     this.nodes.forEach((node, index) => this.layerNodes.get(node.stage)?.push(index));
     this.residualEdgeCache = this.topology.edges.map(([source,target],index)=>({source,target,index}));
@@ -245,11 +257,14 @@ export class ModelNetwork {
     const f=clamp(Math.round(frame),0,this.scene.frames-1);
     const chunk=this.chunkFor(f), data=this.chunkCache.get(chunk?.start);
     if (!data) return false;
+    if (this.data === data && this.frame === f) return true;
     this.data=data; this.frame=f; this.hasActivity=true;
     this.updateEyes(); this.updateReadouts(); this.invalidate();
     // Prefetch only one segment ahead; failures remain recoverable on demand.
     const next=chunk.start+chunk.frames;
-    if (f-chunk.start>=chunk.frames/2 && next<this.scene.frames) this.ensureFrame(next).catch(()=>{});
+    if ((chunk.start === 0 || f-chunk.start>=chunk.frames/2) && next<this.scene.frames) {
+      this.ensureFrame(next).catch(()=>{});
+    }
     return true;
   }
 
@@ -273,6 +288,24 @@ export class ModelNetwork {
       }
       ctx.putImageData(image,0,0);
     }
+  }
+
+  paintRawCamera(canvas) {
+    const [width, height] = this.scene.sensorOffsets.cameraSize;
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    const ctx = canvas.getContext('2d');
+    const image = this.rawCameraImage ??= ctx.createImageData(width, height);
+    const stride = this.topology.imageWidth * 4;
+    const top = (this.chunkFor(this.frame).height - height) * stride;
+    const left = (this.frame - this.data.start) * width * 4;
+    for (let y = 0; y < height; y++) {
+      const offset = top + left + y * stride;
+      image.data.set(this.data.pixels.subarray(offset, offset + width * 4), y * width * 4);
+    }
+    ctx.putImageData(image, 0, 0);
   }
 
   updateReadouts() {
@@ -615,6 +648,7 @@ export class ModelNetwork {
       const rect = canvas.getBoundingClientRect(), x = e.clientX - rect.left, y = e.clientY - rect.top;
       let nearest = -1, distance = 100;
       for (let i = 0; i < this.nodes.length; i++) { const d = (p[i * 2] - x) ** 2 + (p[i * 2 + 1] - y) ** 2; if (d < distance) { nearest = i; distance = d; } }
+      if ((nearest < 0 && !this.hover) || (this.hover?.canvas === canvas && this.hover.index === nearest)) return;
       this.hover = nearest < 0 ? null : { canvas, index: nearest }; this.invalidate();
       if (nearest >= 0) this.showInspection(this.inspect(this.nodes[nearest]));
       else this.updateReadouts();
@@ -635,18 +669,25 @@ export class ModelNetwork {
     this.resizeObserver = new ResizeObserver(() => { this.invalidate(); });
     this.resizeObserver.observe(this.small.parentElement);
     this.resizeObserver.observe(this.large.parentElement);
+    this.overviewVisible = false;
+    this.visibilityObserver = new IntersectionObserver(([entry]) => {
+      this.overviewVisible = entry.isIntersecting;
+      if (this.overviewVisible) this.invalidate();
+    });
+    this.visibilityObserver.observe(this.small.parentElement);
   }
 
   invalidate() {
     this.needsDraw=true;
-    if(this.drawRequest==null&&document.visibilityState==='visible')this.drawRequest=requestAnimationFrame(now=>this.loop(now));
+    if(this.drawRequest==null&&document.visibilityState==='visible'&&(this.overviewVisible||this.dialog.open))this.drawRequest=requestAnimationFrame(now=>this.loop(now));
   }
 
   loop(now) {
     this.drawRequest=null;
     if(document.visibilityState!=='visible'||!this.topology||!this.needsDraw)return;
     if(now-this.lastPaint<40){this.drawRequest=requestAnimationFrame(next=>this.loop(next));return;}
-    this.draw(this.small); if(this.dialog.open)this.draw(this.large);
+    if(this.dialog.open)this.draw(this.large);
+    else if(this.overviewVisible)this.draw(this.small);
     this.lastPaint=now;this.needsDraw=false;
   }
 }

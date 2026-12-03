@@ -1,4 +1,4 @@
-import { loadImage } from './resource.js?v=loading-20261118b';
+import { loadImage } from './resource.js?v=fast-open-20261203';
 /* Render a prepainted odor-field backdrop; no environment or sampling model. */
 // The shared appearance texture was painted around the first displayed source.
 const REFERENCE_SOURCE = [28, -4.5];

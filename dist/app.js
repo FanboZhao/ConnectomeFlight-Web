@@ -1,6 +1,6 @@
-import { fetchResource, abortable } from './resource.js?v=loading-20261118b';
-import { ModelNetwork } from './model-network.js?v=network-fill-20261119';
-import { OdorFieldLayer } from './odor-field.js?v=loading-20261118b';
+import { abortable, loadReplayAssets, waitForVideo } from './resource.js?v=fast-open-20261203';
+import { ModelNetwork } from './model-network.js?v=fast-open-20261203';
+import { OdorFieldLayer } from './odor-field.js?v=fast-open-20261203';
 const byId = id => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const TASKS = {
@@ -65,7 +65,11 @@ function render(frame = Math.floor(video.currentTime * 20 + .001)) {
   modelNetwork.setFrame(state.frame);
   for(let eye=0;eye<2;eye++) {
     const canvas=byId(eye?'eye-right':'eye-left'),source=modelNetwork.eyeCanvas[eye];
-    canvas.width=source.width; canvas.height=source.height; canvas.getContext('2d').drawImage(source,0,0);
+    if (canvas.width !== source.width || canvas.height !== source.height) {
+      canvas.width = source.width;
+      canvas.height = source.height;
+    }
+    canvas.getContext('2d').drawImage(source,0,0);
     drawHex(byId(eye?'hex-right':'hex-left'),'visual',eye);
     drawHex(byId(eye?'t4-right':'t4-left'),'activity',eye);
   }
@@ -142,19 +146,6 @@ function clearReadouts() {
   for(const id of ['position-xy','distance','camera-position','odor-0','odor-1','odor-features'])byId(id).textContent='—';
   for(const id of ['odor-meter-0','odor-meter-1'])byId(id).value=0;
 }
-function waitForVideo(signal, source) {
-  return new Promise((resolve,reject)=>{
-    const events=['loadeddata','canplay','loadedmetadata','progress','seeked'];
-    const clean=()=>{events.forEach(e=>video.removeEventListener(e,loaded));video.removeEventListener('error',failed);signal.removeEventListener('abort',aborted);clearInterval(poll);};
-    const loaded=()=>{if(video.currentSrc!==new URL(source,location.href).href || video.readyState<2)return;clean();resolve();};
-    const failed=()=>{clean();reject(new Error('飞行画面加载失败，请重试'));};
-    const aborted=()=>{clean();reject(signal.reason || new DOMException('回放已切换','AbortError'));};
-    const poll=setInterval(loaded,200);
-    events.forEach(e=>video.addEventListener(e,loaded));video.addEventListener('error',failed);signal.addEventListener('abort',aborted,{once:true});
-    if(signal.aborted)aborted();else loaded();
-  });
-}
-
 function validateSceneData(scene,key) {
   if(scene.format!=='presentation-v2'||scene.difficulty!==key||!Number.isInteger(scene.frames)||scene.frames<1)throw new Error('展示记录不匹配');
   for(const name of ['positionsXYZCm','actions','distanceCm','topdownMarkerXY'])if(!Array.isArray(scene[name])||scene[name].length!==scene.frames)throw new Error('展示帧数不匹配');
@@ -187,7 +178,7 @@ async function prepareScene(key, variant, initialFrame=0) {
   byId('loading-message').textContent=`正在准备${task().name} · ${sceneTitle()}…`;
   byId('loading-hint').textContent='正在载入当前场景，请稍候';
   for(const id of ['load-video','load-activity'])byId(id).classList.remove('complete');
-  byId('retry-load').hidden=true;byId('loading').classList.remove('hidden','load-failed');
+  byId('retry-load').hidden=true;byId('loading').classList.remove('hidden','load-failed','show-preview');
   document.body.classList.toggle('multimodal',key==='D4');byId('odor-card').hidden=key!=='D4';
   document.querySelector('.model-tag').textContent=task().model;
   byId('task-model-note').textContent=key==='D4'
@@ -217,17 +208,25 @@ async function prepareScene(key, variant, initialFrame=0) {
       if(generation!==state.generation)return;
       byId('loading-hint').textContent=retry?'连接暂时中断，正在重试…':`正在载入场景信息 · ${Math.round(received/1024)} KB`;
     };
-    const scene=await fetchResource(assetURL('-display.json'),{...options,onProgress:progress});
-    if(generation!==state.generation || options.signal.aborted)return;
-    validateSceneData(scene,key);
-    byId('loading-hint').textContent='正在载入首段活动与飞行画面…';
     const source=assetURL(byId('quality').value==='hd'?'.mp4':'-preview.mp4');
-    video.removeAttribute('src');video.load();
-    const mediaReady=waitForVideo(options.signal,source);
+    const mediaReady=waitForVideo(video, options.signal, source).then(() => {
+      if (generation !== state.generation) return;
+      paint('camera-image', CROPS.follow);
+      paint('topdown-image', CROPS.topdown);
+      byId('load-video').classList.add('complete');
+      byId('loading').classList.add('show-preview');
+    });
     video.preload='auto';video.src=source;video.load();video.playbackRate=Number(byId('speed').value);
-    const activityReady=modelNetwork.loadScene(scene,`${task().name} · ${sceneTitle()}`,options.signal).then(()=>{if(generation===state.generation)byId('load-activity').classList.add('complete');});
-    await abortable(Promise.all([activityReady,mediaReady.then(()=>{if(generation===state.generation)byId('load-video').classList.add('complete');})]),options.signal);
-    if(generation!==state.generation)return;
+    const dataReady=loadReplayAssets(mediaStem(), {...options,onProgress:progress}).then(async assets => {
+      if (generation !== state.generation || options.signal.aborted) return;
+      validateSceneData(assets.scene, key);
+      byId('loading-hint').textContent='正在准备同步回放…';
+      await modelNetwork.loadScene(assets.scene, `${task().name} · ${sceneTitle()}`, options.signal, assets);
+      if (generation === state.generation) byId('load-activity').classList.add('complete');
+      return assets.scene;
+    });
+    const [scene]=await abortable(Promise.all([dataReady, mediaReady]), options.signal);
+    if(generation!==state.generation || options.signal.aborted)return;
     validateScene(scene,key);
     if(key==='D4')odorField.load(options.signal).then(()=>{if(generation===state.generation && state.ready)drawTrajectory();}).catch(()=>{if(generation===state.generation && !options.signal.aborted)toast('气味背景暂不可用，轨迹与触角读数仍正常显示');});
     state.scene=scene;
