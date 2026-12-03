@@ -49,6 +49,27 @@ def seek(page, frame):
     page.wait_for_function('(f)=>Number(document.querySelector("#frame-label").textContent.split("/")[0])===f+1', arg=frame, timeout=15000)
 
 
+def verify_cf_marker(page):
+    # Gold annotation strokes against their dark halo remain readable even on
+    # the bright checkerboard. Inspect decoded pixels, not DOM captions.
+    for name in ['camera-image', 'topdown-image']:
+        count = page.locator('#'+name).evaluate('''(canvas)=>{
+            const ctx=canvas.getContext('2d'), w=canvas.width, h=canvas.height;
+            const p=ctx.getImageData(0,0,w,h).data;
+            let count=0;
+            for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){
+                const i=(y*w+x)*4;
+                if(p[i]<235||p[i+1]<190||p[i+1]>240||p[i+2]<120||p[i+2]>190)continue;
+                for(const offset of [-2,2,-2*w,2*w]){
+                    const j=i+offset*4;
+                    if(p[j]<65&&p[j+1]<75&&p[j+2]<90){count++;break;}
+                }
+            }
+            return count;
+        }''')
+        assert count > 40, f'Missing or unreadable drone marker in {name}: {count}'
+
+
 def verify_eye(page, scene, image, frame):
     size = scene['sensorOffsets']['eyeSize']
     width = scene['networkLayout']['imageWidth']
@@ -182,6 +203,7 @@ def main():
             assert all(row[5]<=.25 for row in data['frames'])
             page.goto(f'{base}?task=CF&scene={variant}')
             wait_ready(page)
+            verify_cf_marker(page)
             for frame in [0,7,8,15,16,min(64,len(data['frames'])-1),len(data['frames'])-1,0]:
                 seek(page,frame)
                 for eye, name in enumerate(['eye-left','eye-right']):
@@ -192,6 +214,8 @@ def main():
                     assert all(actual[i]==actual[i+1]==actual[i+2] for i in range(0,len(actual),4))
                 assert page.locator('#network-load').is_hidden()
                 assert page.locator('#topdown-image').evaluate('(c)=>c.width===640 && c.height===400')
+                if frame == len(data['frames'])-1:
+                    verify_cf_marker(page)
             assert page.locator('.eye-card #hex-left').count()==1
             assert page.locator('.t4-card [data-cell]').count()==8
             # Verify the center hex against the same frame's quantized sensor pixel.

@@ -25,10 +25,10 @@ document.querySelector('.eye-card').classList.add('cf-sensor-stack');
 document.querySelector('.eye-card').insertAdjacentHTML('beforeend', '<div class="cf-hex-heading"><h3>六边形采样</h3><span>721 / 裁剪</span></div><div class="hex-pair cf-hex-pair"><figure><canvas id="hex-left" aria-label="左裁剪经 FlyVis BoxEye 六边形采样"></canvas><figcaption>左裁剪</figcaption></figure><figure><canvas id="hex-right" aria-label="右裁剪经 FlyVis BoxEye 六边形采样"></canvas><figcaption>右裁剪</figcaption></figure></div><div class="scale-line"><span>0</span><i class="visual-scale"></i><span>≥0.7</span></div>');
 // The original T4/T5 card and its eight cell-type controls match the fly tasks.
 document.querySelectorAll('.t4-card figcaption').forEach((el,i)=>el.firstChild.textContent=i?'右裁剪 ':'左裁剪 ');
-document.querySelectorAll('.camera-card .badge')[0].textContent = '外部镜头 · MuJoCo';
-document.querySelectorAll('.camera-card .badge')[1].textContent = '固定俯视 · MuJoCo 环境相机';
-$('camera-image').setAttribute('aria-label', 'Crazyflie 外部飞行画面');
-$('topdown-image').setAttribute('aria-label', 'Crazyflie 从同一物理状态渲染的固定俯视环境相机');
+document.querySelectorAll('.camera-card .badge')[0].textContent = '外部镜头 · 无人机标记';
+document.querySelectorAll('.camera-card .badge')[1].textContent = '固定俯视 · 无人机标记';
+$('camera-image').setAttribute('aria-label', 'Crazyflie 外部飞行画面，金色圆环标出无人机位置');
+$('topdown-image').setAttribute('aria-label', 'Crazyflie 同帧固定俯视画面，金色圆环标出无人机位置');
 $('trajectory').setAttribute('aria-label', 'Crazyflie 飞行路径、树障碍与停车目标，单位米');
 document.querySelector('.legend-fly').parentElement.lastChild.textContent = '无人机';
 document.querySelector('.position-readout small').textContent = '位置 · m';
@@ -44,7 +44,7 @@ document.querySelector('.network-flow-note').textContent = 'FlyVis → 固定104
 const inputs=document.querySelector('.input-column');
 inputs.insertBefore(document.querySelector('.hex-card'),document.querySelector('.eye-card'));
 document.querySelector('.footer').innerHTML = '<span>ConnectomeFlight · FlyVis × Crazyflie</span><span>成功 / 碰撞 / 超时 · 冻结回放</span>';
-document.querySelector('#info-dialog .info-content').innerHTML = `<p>当前 Sim 模型 center228_bc_09：冻结 FlyVis → 144维 T4/T5 → 固定池化104维 → 2 → 2 → EMA(2) → 2 → 2，共228个可训练参数，tanh激活，EMA时间常数0.4秒。中点固定一柱、其余四柱随机。策略不输入位置、速度、IMU或任务阶段。</p><p>保留模型原测试为134/192成功（69.79%），独立新布局为132/192（68.75%）；每组64布局×3初始条件。当前三个代表回放在本机用原权重和原配置重新录制，不据此重新估计成功率。</p><p>视觉控制8.6 Hz，冻结FlyVis精确210 Hz；前进指令上限0.25 m/s。沿用RAW8灰度、相机几何、官方PID及1500 Hz物理，171 ms延迟与电机等仍含近似。成功必须同时满足目标距离、三维速度、朝向和高度条件，并连续保持2秒。尚未经实机闭环验证。</p><p>双镜头、灰度裁剪、六边形采样、T4/T5、228参数策略活动与动作来自同次闭环记录。节点亮度表示连续模型活动，不是生物脉冲；EMA跨时连线省略。终止帧保持最后执行动作的模型状态，末尾约1.5秒停留。网页不运行策略推理或训练。</p>`;
+document.querySelector('#info-dialog .info-content').innerHTML = `<p>当前 Sim 模型 center228_bc_09：冻结 FlyVis → 144维 T4/T5 → 固定池化104维 → 2 → 2 → EMA(2) → 2 → 2，共228个可训练参数，tanh激活，EMA时间常数0.4秒。中点固定一柱、其余四柱随机。策略不输入位置、速度、IMU或任务阶段。</p><p>保留模型原测试为134/192成功（69.79%），独立新布局为132/192（68.75%）；每组64布局×3初始条件。当前三个代表回放在本机用原权重和原配置重新录制，不据此重新估计成功率。</p><p>视觉控制8.6 Hz，冻结FlyVis精确210 Hz；前进指令上限0.25 m/s。沿用RAW8灰度、相机几何、官方PID及1500 Hz物理，171 ms延迟与电机等仍含近似。成功必须同时满足目标距离、三维速度、朝向和高度条件，并连续保持2秒。尚未经实机闭环验证。</p><p>双镜头使用固定取景，完整包含柱阵、二维码和飞行范围；金色圆环与 DRONE 标注指出无人机位置，仅用于显示。双镜头、灰度裁剪、六边形采样、T4/T5、228参数策略活动与动作来自同次闭环记录。节点亮度表示连续模型活动，不是生物脉冲；EMA跨时连线省略。终止帧保持最后执行动作的模型状态，末尾约1.5秒停留。网页不运行策略推理或训练。</p>`;
 const details=document.createElement('details');details.innerHTML='<summary>视觉细胞与显示说明</summary><p id="network-population"></p><p id="network-sampling"></p><p id="network-validation"></p><div id="network-cell-types" class="network-cell-types"></div>';
 document.querySelector('#info-dialog .info-content').append(details);
 const network=new ModelNetwork();network.crazyflie=true;
@@ -152,7 +152,7 @@ async function load(index, target=0) {
     const networkReady=network.loadScene({...data,frames:data.frames.length},`Crazyflie · ${titles[index-1]}`,signal);
     const image=new Image();image.src=`${stem}-inputs.png?v=cf-sim228-20261201`;
     const ready=new Promise((resolve,reject)=>{video.onloadeddata=resolve;video.onerror=()=>reject(new Error('视频载入失败'));});
-    video.src=`${stem}.mp4?v=cf-sim228-20261201`;video.load();
+    video.src=`${stem}.mp4?v=cf-video-markers-20261203`;video.load();
     await Promise.race([Promise.all([image.decode(),ready,networkReady]),new Promise((_,reject)=>{if(signal.aborted)reject(new Error('加载已取消或超时'));else signal.addEventListener('abort',()=>reject(new Error('加载已取消或超时')),{once:true});})]);
     if(token!==generation)return;
     if(Math.abs(video.duration-data.frames.length/data.fps)>.11)throw new Error('视频帧数不匹配');
@@ -175,7 +175,7 @@ document.querySelectorAll('[data-playback-toggle]').forEach(el=>el.onclick=toggl
 $('speed').onchange=()=>{video.playbackRate=Number($('speed').value);};
 $('loop-button').onclick=()=>{video.loop=!video.loop;$('loop-button').setAttribute('aria-pressed',String(video.loop));};
 $('retry-load').onclick=()=>load(selected);$('startup-retry').hidden=true;
-document.querySelectorAll('[data-camera-view]').forEach(button=>button.onclick=()=>{active=button.dataset.cameraView==='follow'?1:2;$('camera-dialog-title').textContent=active===1?'Crazyflie 外部镜头':'Crazyflie 固定俯视环境相机';$('camera-dialog-resolution').textContent='640 × 400 · MuJoCo 同帧环境渲染';$('camera-dialog').showModal();render();});
+document.querySelectorAll('[data-camera-view]').forEach(button=>button.onclick=()=>{active=button.dataset.cameraView==='follow'?1:2;$('camera-dialog-title').textContent=active===1?'Crazyflie 外部镜头':'Crazyflie 固定俯视环境相机';$('camera-dialog-resolution').textContent='640 × 400 · 金色圆环为无人机位置';$('camera-dialog').showModal();render();});
 $('camera-close').onclick=()=>$('camera-dialog').close();
 $('camera-original').onclick=()=>{$('camera-original').href=$('camera-image-large').toDataURL();$('camera-original').download=`Crazyflie-${cases[selected-1]}-${frame}.png`;};
 $('share-open').onclick=()=>{$('share-description').textContent=`Crazyflie · ${titles[selected-1]}`;updateShare();$('share-dialog').showModal();};
