@@ -1,6 +1,6 @@
-import { abortable, loadReplayAssets, waitForVideo } from './resource.js?v=fast-open-20261203';
-import { ModelNetwork } from './model-network.js?v=fast-open-20261203';
-import { OdorFieldLayer } from './odor-field.js?v=fast-open-20261203';
+import { abortable, loadReplayAssets, showReplayStill, waitForVideo } from './resource.js?v=fast-open-20261203b';
+import { ModelNetwork } from './model-network.js?v=fast-open-20261203b';
+import { OdorFieldLayer } from './odor-field.js?v=fast-open-20261203b';
 const byId = id => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const TASKS = {
@@ -32,15 +32,14 @@ const sceneTitle = () => `场景 ${String(state.variant).padStart(2,'0')}`;
 const mediaStem = () => `${state.task.toLowerCase()}${state.variant===1?'':`-${state.variant}`}`;
 const assetURL = suffix => `./media/${mediaStem()}${suffix}?v=${ASSET_VERSION}`;
 
-function paint(id, crop, smooth = true) {
+function paint(id, crop, source = video) {
   const canvas = byId(id);
-  if (!canvas || video.readyState < 2) return;
+  if (!canvas || (source === video && video.readyState < 2)) return;
   const [x,y,w,h] = crop;
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   const ctx = canvas.getContext('2d', { alpha: false });
-  ctx.imageSmoothingEnabled = smooth;
-  const scale=video.videoWidth/2560;
-  ctx.drawImage(video, x*scale,y*scale,w*scale,h*scale, 0,0,w,h);
+  const scale = (source.videoWidth || source.naturalWidth) / 2560;
+  ctx.drawImage(source, x*scale,y*scale,w*scale,h*scale, 0,0,w,h);
   if (crop === CROPS.topdown) drawTopdownMarker(canvas, ctx);
 }
 
@@ -209,14 +208,19 @@ async function prepareScene(key, variant, initialFrame=0) {
       byId('loading-hint').textContent=retry?'连接暂时中断，正在重试…':`正在载入场景信息 · ${Math.round(received/1024)} KB`;
     };
     const source=assetURL(byId('quality').value==='hd'?'.mp4':'-preview.mp4');
-    const mediaReady=waitForVideo(video, options.signal, source).then(() => {
+    const cancelStill = showReplayStill(mediaStem(), options.signal, image => {
+      paint('camera-image', CROPS.follow, image);
+      paint('topdown-image', CROPS.topdown, image);
+      byId('loading').classList.add('show-preview');
+    });
+    video.preload='auto';video.src=source;video.load();video.playbackRate=Number(byId('speed').value);
+    const mediaReady=waitForVideo(video, options.signal, source).finally(cancelStill).then(() => {
       if (generation !== state.generation) return;
       paint('camera-image', CROPS.follow);
       paint('topdown-image', CROPS.topdown);
       byId('load-video').classList.add('complete');
       byId('loading').classList.add('show-preview');
     });
-    video.preload='auto';video.src=source;video.load();video.playbackRate=Number(byId('speed').value);
     const dataReady=loadReplayAssets(mediaStem(), {...options,onProgress:progress}).then(async assets => {
       if (generation !== state.generation || options.signal.aborted) return;
       validateSceneData(assets.scene, key);

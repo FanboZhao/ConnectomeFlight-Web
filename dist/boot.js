@@ -15,7 +15,7 @@
   function reload(){if(!started)location.reload();}
   retry.addEventListener('click',reload);
   var timer=setTimeout(function(){failed('连接时间较长，请检查网络后重新加载页面。');},30000);
-  import(new URLSearchParams(location.search).get('task') === 'CF' ? './crazyflie.js?v=fast-open-20261203' : './app.js?v=fast-open-20261203').then(function(){
+  import(new URLSearchParams(location.search).get('task') === 'CF' ? './crazyflie.js?v=fast-open-20261203b' : './app.js?v=fast-open-20261203b').then(function(){
     started=true;clearTimeout(timer);retry.removeEventListener('click',reload);
     document.getElementById('startup-retry').hidden=true;
   }).catch(function(error){

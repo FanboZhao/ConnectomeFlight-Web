@@ -1,4 +1,4 @@
-import { loadImage, REPLAY_VERSION } from './resource.js?v=fast-open-20261203';
+import { loadImage, REPLAY_VERSION } from './resource.js?v=fast-open-20261203b';
 /* Interactive display renderer. Inputs are RGBA appearance pixels and display geometry. */
 const byId = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

@@ -38,7 +38,7 @@ jobs:
           def activity_files(stem, count):
               return {f'dist/media/{stem}-activity-{start:04d}.png' for start in (0,2,*range(8,count,8))}
           for case in ('success', 'collision', 'timeout'):
-              expected.update(f'dist/media/cf-{case}{suffix}' for suffix in ('.mp4', '-inputs.png', '-display.json'))
+              expected.update(f'dist/media/cf-{case}{suffix}' for suffix in ('.mp4', '-inputs.png', '-display.json', '-still.jpg'))
           for case in ('success','collision','timeout'):
               count=len(json.loads(pathlib.Path(f'dist/media/cf-{case}-display.json').read_text())['frames'])
               expected.update(activity_files(f'cf-{case}', count))
@@ -47,7 +47,7 @@ jobs:
                   expected.update(f'dist/media/{task}-{index}{suffix}' for suffix in ('.mp4','-display.json','-appearance.png'))
           scene_frames = {'d3':197,'d3-2':194,'d3-3':213,'d4':417,'d4-2':420,'d4-3':399}
           for name, frames in scene_frames.items():
-              expected.add(f'dist/media/{name}-preview.mp4')
+              expected.update(f'dist/media/{name}{suffix}' for suffix in ('-preview.mp4', '-still.jpg'))
               expected.update(activity_files(name, frames))
           tracked = set(subprocess.check_output(['git','ls-files','-z']).decode().strip('\0').split('\0'))
           actual = {str(p) for p in pathlib.Path('.').rglob('*') if p.is_file() and '.git' not in p.parts}

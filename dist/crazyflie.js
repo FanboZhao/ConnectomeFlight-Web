@@ -1,5 +1,5 @@
-import { ModelNetwork } from './model-network.js?v=fast-open-20261203';
-import { abortable, loadImage, loadReplayAssets, waitForVideo } from './resource.js?v=fast-open-20261203';
+import { ModelNetwork } from './model-network.js?v=fast-open-20261203b';
+import { abortable, loadImage, loadReplayAssets, showReplayStill, waitForVideo } from './resource.js?v=fast-open-20261203b';
 // Read-only presentation: video, recorded camera crops and rounded telemetry.
 const $ = id => document.getElementById(id);
 const video = $('replay-source');
@@ -55,21 +55,22 @@ async function ensureNetwork(target) {
   const token=generation;requestedFrame=target;resumeAfterBuffer=!video.paused || resumeAfterBuffer;video.pause();
   $('playback-status').textContent='缓冲中';
   try {await network.ensureFrame(target);if(token!==generation || requestedFrame!==target)return;requestedFrame=null;render(target/scene.fps);if(resumeAfterBuffer){resumeAfterBuffer=false;await video.play();}}
-  catch(error){if(token===generation && !controller.signal.aborted){resumeAfterBuffer=false;$('playback-status').textContent='加载失败';$('loading-message').textContent=error.message;$('retry-load').hidden=false;$('loading').classList.remove('hidden');}}
+  catch(error){if(token===generation && !controller.signal.aborted){resumeAfterBuffer=false;$('playback-status').textContent='加载失败';$('loading-message').textContent=error.message;$('retry-load').hidden=false;$('loading').classList.add('load-failed');$('loading').classList.remove('hidden');}}
 }
 $('cell-types-open').onclick=()=>$('info-dialog').showModal();
 $('info-open').onclick = () => $('info-dialog').showModal();
 $('info-close').onclick = () => $('info-dialog').close();
 for (const dialog of document.querySelectorAll('dialog')) dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
 const enable = on => document.querySelectorAll('#network-expand,[data-network-reset],#play-button,#restart-button,#step-back,#step-forward,#timeline,#loop-button,#share-open,[data-camera-view],[data-playback-toggle],[data-playback-timeline]').forEach(el => { el.disabled = !on; });
-function paint(id, x, y, w, h) {
+function paint(id, x, y, w, h, source = video) {
   const canvas = $(id);
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
     canvas.height = h;
   }
   const ctx = canvas.getContext('2d', {alpha: false});
-  ctx.drawImage(video, x, y, w, h, 0, 0, w, h);
+  const scale = (source.videoWidth || source.naturalWidth) / 1280;
+  ctx.drawImage(source, x * scale, y * scale, w * scale, h * scale, 0, 0, w, h);
 }
 function paintInputs() {
   const raw = $('cf-raw');
@@ -158,14 +159,19 @@ async function load(index, target=0) {
   const source=`./media/${stem}.mp4?v=cf-video-markers-20261203`;
   const timer=setTimeout(()=>loadController.abort(new Error('加载超时，请重试')),90000);
   try {
-    const mediaReady=waitForVideo(video, signal, source).then(() => {
+    const cancelStill = showReplayStill(stem, signal, image => {
+      paint('camera-image',0,0,640,400,image);
+      paint('topdown-image',640,0,640,400,image);
+      $('loading').classList.add('show-preview');
+    });
+    video.src=source;video.load();video.playbackRate=Number($('speed').value);
+    const mediaReady=waitForVideo(video, signal, source).finally(cancelStill).then(() => {
       if (token !== generation) return;
       paint('camera-image',0,0,640,400);
       paint('topdown-image',640,0,640,400);
       $('load-video').classList.add('complete');
       $('loading').classList.add('show-preview');
     });
-    video.src=source;video.load();video.playbackRate=Number($('speed').value);
     const dataReady=loadReplayAssets(stem, {signal}).then(async assets => {
       const data=assets.scene;
       if (data.format !== 'crazyflie-presentation-v1' || !data.frames.length) throw new Error('回放数据格式不匹配');
@@ -181,7 +187,7 @@ async function load(index, target=0) {
     const [result]=await abortable(Promise.all([dataReady, mediaReady]), signal);
     if(token!==generation)return;
     const {data, image}=result;
-    if(Math.abs(video.duration-data.frames.length/data.fps)>.11)throw new Error('视频帧数不匹配');
+    if(!Number.isFinite(video.duration)||Math.abs(video.duration-data.frames.length/data.fps)>.11)throw new Error('视频帧数不匹配');
     scene=data;atlas=image;let distance=0;scene.distances=scene.frames.map((p,i)=>{if(i){const q=scene.frames[i-1];distance+=Math.hypot(p[1]-q[1],p[2]-q[2],p[3]-q[3]);}return distance;});
     $('task-summary').textContent=`场景 0${index} · ${titles[index-1]} · 固定中柱＋随机四柱 · 二维码前停车`;
     $('scene-id').textContent=data.scene;

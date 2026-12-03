@@ -205,6 +205,22 @@ def main():
         wait_ready(page);assert not errors
         context.close();checks.append('CF first video frame appears while shared geometry is still loading')
 
+        context = browser.new_context(viewport={'width':1440,'height':900})
+        page = context.new_page()
+        held = []
+        page.route('**/d4-preview.mp4?*',lambda route:held.append(route))
+        page.goto(f'{base}?task=D4',wait_until='domcontentloaded')
+        page.locator('#loading.show-preview').wait_for(state='visible')
+        assert page.locator('#play-button').is_disabled()
+        assert page.locator('video').evaluate('(video)=>video.readyState<2')
+        assert page.locator('#topdown-image').evaluate('''canvas=>{
+            const rgba=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+            return rgba.some((value,index)=>index%4!==3 && value>80);
+        }''')
+        held[0].continue_()
+        wait_ready(page)
+        context.close();checks.append('D4 shows a scene still while its video request is stalled')
+
         for variant, case in enumerate(['success','collision','timeout'], 1):
             context = browser.new_context(viewport={'width':1600,'height':1000})
             page = context.new_page(); cf_errors=[]; requests=[]
@@ -254,6 +270,10 @@ def main():
             page.click('#network-expand');assert page.locator('#network-dialog').evaluate('(d)=>d.open')
             page.click('#network-close')
             assert not page.evaluate('document.documentElement.scrollWidth>innerWidth')
+            if variant == 1:
+                page.click('[data-scene="1"]')
+                wait_ready(page)
+                verify_cf_marker(page)
             assert not cf_errors,cf_errors
             context.close();checks.append(f'CF {case}: gray input / chunk seeks / real topdown / model dialog')
         browser.close()

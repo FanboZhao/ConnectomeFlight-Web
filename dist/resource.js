@@ -96,6 +96,24 @@ export async function loadReplayAssets(stem, {signal, onProgress} = {}) {
   return {scene, firstImage: image, visionNodes};
 }
 
+export function showReplayStill(stem, signal, paint) {
+  const controller = new AbortController();
+  const cancel = () => {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', cancel);
+    controller.abort();
+  };
+  // Give the real video a head start. A short connection needs only one copy.
+  const timer = setTimeout(() => {
+    loadImage(`./media/${stem}-still.jpg?v=${REPLAY_VERSION}`, controller.signal).then(image => {
+      if (!controller.signal.aborted) paint(image);
+    }).catch(() => {});
+  }, 1200);
+  if (signal.aborted) cancel();
+  else signal.addEventListener('abort', cancel, {once: true});
+  return cancel;
+}
+
 export function waitForVideo(video, signal, source) {
   return new Promise((resolve, reject) => {
     const url = new URL(source, location.href).href;
